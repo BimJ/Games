@@ -19,6 +19,7 @@ h1 { font-size: clamp(2.7rem, 6vw, 4.5rem); line-height: .95; margin-bottom: 12p
 .fullscreen-button { padding: 9px 10px; border: 1px solid #66536f; background: #31283c; color: #eadcf5; font-size: 10px; font-weight: 800; cursor: pointer; }
 .fullscreen-button:hover { background: #4a3b56; }.fullscreen-button:disabled { opacity: .6; cursor: not-allowed; }
 .stage { position: relative; background: #252036; overflow: hidden; }
+.game-view { position: relative; width: 100%; aspect-ratio: 16 / 9; }
 canvas { width: 100%; height: auto; display: block; aspect-ratio: 16 / 9; }
 .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: #15111bbd; }
 .overlay[hidden] { display: none; }.overlay-card { width: min(460px, 100%); padding: 34px 30px; text-align: center; background: #1b1729ee; border: 1px solid #695779; box-shadow: 0 15px 50px #100d18a8; }
@@ -28,8 +29,9 @@ canvas { width: 100%; height: auto; display: block; aspect-ratio: 16 / 9; }
 .boss-button { color: #f2ddec; background: #5e3b58; border: 1px solid #a87b9d; }.boss-button:hover { background: #76506e; }
 .boss-warning { position: absolute; z-index: 1; top: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 95%; padding: 8px 14px; background: #321622e8; border: 1px solid #ed929f; color: #ffe0df; text-align: center; font-size: clamp(9px, 1.3vw, 13px); font-weight: 800; letter-spacing: .08em; }
 .boss-warning[hidden], .boss-dialog[hidden] { display: none; }
-.boss-dialog { position: absolute; z-index: 2; inset: 0; display: grid; place-items: center; padding: 12px; background: #17101dc9; }
-.dialog-card { display: grid; gap: 12px; width: min(440px, 100%); padding: 24px; border: 1px solid #d692b4; background: #261b30; color: #f5e5f4; text-align: left; font-size: clamp(14px, 2vw, 19px); line-height: 1.4; cursor: pointer; box-shadow: 0 12px 40px #100a18aa; }
+.boss-dialog { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
+.dialog-card { position: absolute; right: 4%; bottom: 34%; display: grid; gap: 8px; width: min(340px, 60%); padding: 16px; border: 1px solid #d692b4; border-radius: 16px; background: #261b30; color: #f5e5f4; text-align: left; font-size: clamp(11px, 1.5vw, 16px); line-height: 1.35; cursor: pointer; pointer-events: auto; box-shadow: 0 12px 40px #100a18aa; }
+.dialog-card::after { content: ""; position: absolute; right: 22px; bottom: -9px; width: 16px; height: 16px; background: inherit; border-right: 1px solid #d692b4; border-bottom: 1px solid #d692b4; transform: rotate(45deg); }
 .dialog-card:hover { background: #34233b; }.dialog-speaker, .dialog-hint { color: #efadbf; font-size: 10px; font-weight: 800; letter-spacing: .12em; }.dialog-hint { color: #bca5c3; }
 .overlay-hint { color: #9b8ca6; font-size: 9px; line-height: 1.8; margin: 20px 0 0; }
 .game-bottom { min-height: 48px; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 20px; color: #b6a4c0; font-size: 9px; }.game-bottom span:last-child { color: #e3c18d; text-align: right; }
@@ -41,11 +43,12 @@ html:fullscreen .shell { max-width: none; height: 100vh; height: 100dvh; min-hei
 html:fullscreen .game-frame { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
 html:fullscreen .game-topbar, html:fullscreen .game-bottom, html:fullscreen .touch-controls { flex: none; }
 html:fullscreen .stage { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-height: 0; }
-html:fullscreen .stage canvas { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+html:fullscreen .game-view { width: auto; max-width: 100%; max-height: 100%; }
+html:fullscreen .stage canvas { width: 100%; height: auto; }
 html:fullscreen .touch-controls { margin: 8px 0 0; }
 @supports (width: 1cqw) {
   html:fullscreen .stage { container-type: size; }
-  html:fullscreen .stage canvas { width: min(100cqw, 177.7778cqh); }
+  html:fullscreen .game-view { width: min(100cqw, 177.7778cqh); }
 }
 @media (max-width: 600px) {
   .header { height: 64px; padding: 0 18px; }.shell { padding: 34px 12px 0; }.intro { padding: 0 4px; }

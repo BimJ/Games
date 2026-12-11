@@ -23,7 +23,9 @@ const STEP = 1000 / 60;
 const BOSS_DURATION = 60 * 60;
 const LASER_WARNING = 4 * 60;
 const LASER_DURATION = 60;
+const COVER_RISE = 45;
 const LASER_STARTS = [40 * 60, 46 * 60, 52 * 60];
+const LASER_EYES = [{ x: 600, y: 272 }, { x: 616, y: 272 }];
 const game = { state: "start", score: 0, level: 1, coins: 0, camera: 0, platforms: [], items: [], hazards: [], door: null, player: null, boss: null };
 
 function randomInt(min, max) {
@@ -95,7 +97,7 @@ function generateBossLevel() {
   game.door = null;
   game.worldWidth = WIDTH;
   game.player = { x: 55, y: 268 - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1 };
-  game.boss = { remaining: BOSS_DURATION, shotTimer: 120, rockets: [], dialogueShown: false, laser: null };
+  game.boss = { remaining: BOSS_DURATION, shotTimer: 120, rockets: [], dialogueShown: false, laser: null, lastGapLane: null };
   updateHud();
 }
 
@@ -162,15 +164,41 @@ function makeCover() {
   const platforms = game.platforms.slice(4);
   const distance = platform => Math.abs(p.x + p.w / 2 - (platform.x + platform.w / 2)) + Math.abs(p.y + p.h - platform.y) * 0.45;
   const platform = platforms.reduce((closest, candidate) => distance(candidate) < distance(closest) ? candidate : closest);
-  return {
-    wall: { x: platform.x + platform.w - 8, y: platform.y - 85, w: 8, h: 85 },
-    safe: { x: platform.x, y: platform.y - 85, w: platform.w - 8, h: 85 }
-  };
+  return { wall: { x: platform.x + platform.w - 14, y: platform.y - 120, w: 14, h: 160 } };
 }
 
-function protectedByCover(player, safe) {
-  return player.x >= safe.x && player.x + player.w <= safe.x + safe.w &&
-    player.y >= safe.y && player.y + player.h <= safe.y + safe.h + 1;
+function visibleCover(laser) {
+  const { wall, timer } = laser;
+  const height = wall.h * Math.min(1, timer / COVER_RISE);
+  return { x: wall.x, y: wall.y + wall.h - height, w: wall.w, h: height };
+}
+
+function wallIntersection(start, end, wall) {
+  let enter = 0;
+  let exit = 1;
+  for (const [origin, delta, min, max] of [
+    [start.x, end.x - start.x, wall.x, wall.x + wall.w],
+    [start.y, end.y - start.y, wall.y, wall.y + wall.h]
+  ]) {
+    if (delta === 0) {
+      if (origin < min || origin > max) return null;
+      continue;
+    }
+    const a = (min - origin) / delta;
+    const b = (max - origin) / delta;
+    enter = Math.max(enter, Math.min(a, b));
+    exit = Math.min(exit, Math.max(a, b));
+    if (enter > exit) return null;
+  }
+  return { x: start.x + (end.x - start.x) * enter, y: start.y + (end.y - start.y) * enter };
+}
+
+function laserBeams(laser, player) {
+  const target = { x: player.x + player.w / 2, y: player.y + player.h / 2 };
+  return LASER_EYES.map(start => {
+    const hit = wallIntersection(start, target, visibleCover(laser));
+    return { start, end: hit || target, blocked: hit !== null };
+  });
 }
 
 function updateBossWarning(boss, elapsed) {
@@ -182,7 +210,9 @@ function updateBossWarning(boss, elapsed) {
     } else {
       message = "LASER! STANNA BAKOM VÄGGEN";
     }
-  } else if (elapsed < BOSS_DURATION - 60 && elapsed % 600 >= 540) {
+  } else if (elapsed < BOSS_DURATION - 60 && elapsed % 600 >= 540 &&
+    !LASER_STARTS.some(start => elapsed + (600 - elapsed % 600) >= start &&
+      elapsed + (600 - elapsed % 600) < start + LASER_WARNING + LASER_DURATION)) {
     message = "RAKETSALVA PÅ VÄG — HITTA LUCKAN!";
   }
   if (bossWarning.textContent !== message) bossWarning.textContent = message;
@@ -191,6 +221,7 @@ function updateBossWarning(boss, elapsed) {
 
 function updateBoss() {
   const boss = game.boss;
+  if (!boss.dialogueShown || game.state !== "playing") return;
   boss.remaining--;
   const elapsed = BOSS_DURATION - boss.remaining;
   if (boss.remaining % 60 === 0) updateHud();
@@ -201,10 +232,15 @@ function updateBoss() {
   }
   if (LASER_STARTS.includes(elapsed)) {
     boss.laser = { ...makeCover(), timer: 0 };
+    boss.rockets = boss.rockets.filter(rocket => rocket.type === "orb");
   }
-  if (elapsed % 600 === 0) {
+  if (!boss.laser && elapsed % 600 === 0) {
+    const gapLanes = [...new Set(game.platforms.slice(4).map(platform => Math.floor((platform.y - PLAYER_SIZE / 2) / 18)))];
+    const choices = gapLanes.filter(lane => lane !== boss.lastGapLane);
+    const gapLane = choices[randomInt(0, choices.length - 1)];
+    boss.lastGapLane = gapLane;
     for (let lane = 0; lane < 20; lane++) {
-      if (lane >= 10 && lane <= 12) continue;
+      if (Math.abs(lane - gapLane) <= 1) continue;
       boss.rockets.push({ x: 585, y: lane * 18, w: 16, h: 12, vx: -2.8 * difficulty(), vy: 0 });
     }
   }
@@ -216,14 +252,14 @@ function updateBoss() {
     const dy = game.player.y + game.player.h / 2 - y;
     const distance = Math.hypot(dx, dy);
     const speed = 2.8 * difficulty();
-    boss.rockets.push({ x, y, w: 16, h: 10, vx: dx / distance * speed, vy: dy / distance * speed });
+    boss.rockets.push({ type: "orb", x, y, w: 16, h: 10, vx: dx / distance * speed, vy: dy / distance * speed });
     boss.shotTimer = Math.max(90, Math.round(180 / difficulty()));
   }
   const remainingRockets = [];
   for (const rocket of boss.rockets) {
     rocket.x += rocket.vx;
     rocket.y += rocket.vy;
-    if (boss.laser && overlaps(rocket, boss.laser.wall)) continue;
+    if (boss.laser && boss.laser.timer > 0 && overlaps(rocket, visibleCover(boss.laser))) continue;
     if (overlaps(game.player, rocket)) {
       endRun();
       return;
@@ -235,7 +271,7 @@ function updateBoss() {
     boss.laser.timer++;
     if (boss.laser.timer >= LASER_WARNING + LASER_DURATION) {
       boss.laser = null;
-    } else if (boss.laser.timer >= LASER_WARNING && !protectedByCover(game.player, boss.laser.safe)) {
+    } else if (boss.laser.timer >= LASER_WARNING && laserBeams(boss.laser, game.player).some(beam => !beam.blocked)) {
       endRun();
       return;
     }
@@ -380,29 +416,44 @@ function drawBoss(boss) {
 }
 
 function drawLaser(laser) {
-  const { wall, safe, timer } = laser;
+  const { wall, timer } = laser;
   if (timer >= LASER_WARNING) {
-    ctx.fillStyle = "#ef49638c";
-    ctx.beginPath();
-    ctx.rect(0, 0, WIDTH, HEIGHT);
-    ctx.rect(safe.x, safe.y, safe.w, safe.h);
-    ctx.fill("evenodd");
+    ctx.save();
+    ctx.shadowColor = "#ff4059";
+    ctx.shadowBlur = 12;
     ctx.strokeStyle = "#ffd1c9";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(600, 272);
-    ctx.lineTo(wall.x + wall.w, wall.y + 20);
-    ctx.moveTo(616, 272);
-    ctx.lineTo(wall.x + wall.w, wall.y + 45);
+    for (const beam of laserBeams(laser, game.player)) {
+      ctx.moveTo(beam.start.x, beam.start.y);
+      ctx.lineTo(beam.end.x, beam.end.y);
+    }
     ctx.stroke();
-  } else {
-    ctx.fillStyle = "#d4c6e32b";
-    ctx.fillRect(safe.x, safe.y, safe.w, safe.h);
+    ctx.restore();
   }
-  ctx.fillStyle = "#554659";
-  ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
-  ctx.fillStyle = "#d5b9d1";
-  ctx.fillRect(wall.x + wall.w - 3, wall.y, 3, wall.h);
+  const visible = visibleCover(laser);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(wall.x - 2, visible.y, wall.w + 4, visible.h);
+  ctx.clip();
+  for (let i = 0; i < Math.ceil(wall.h / 15) + 1; i++) {
+    const x = wall.x + wall.w / 2 + (i % 2 ? -1 : 1);
+    const y = wall.y + wall.h - 7 - i * 15;
+    ctx.fillStyle = i % 2 ? "#716078" : "#5c4d63";
+    ctx.strokeStyle = "#3e3548";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(x, y, wall.w / 2 + 2, 10, i % 2 ? -0.15 : 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#ae98b2";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(x - 1, y - 1, 5, Math.PI * 1.1, Math.PI * 1.7);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function draw() {
@@ -479,6 +530,20 @@ function draw() {
     for (const rocket of game.boss.rockets) {
       ctx.save();
       ctx.translate(rocket.x + rocket.w / 2, rocket.y + rocket.h / 2);
+      if (rocket.type === "orb") {
+        ctx.shadowColor = "#e7a4ff";
+        ctx.shadowBlur = 14;
+        const glow = ctx.createRadialGradient(-1, -1, 1, 0, 0, 5);
+        glow.addColorStop(0, "#fff5ff");
+        glow.addColorStop(0.45, "#e4a4ff");
+        glow.addColorStop(1, "#9a5cce");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
       ctx.rotate(Math.atan2(rocket.vy, rocket.vx));
       ctx.fillStyle = "#f6c887";
       ctx.beginPath();

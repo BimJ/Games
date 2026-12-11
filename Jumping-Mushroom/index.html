@@ -36,7 +36,16 @@
         <button type="button" class="fullscreen-button" data-fullscreen-toggle aria-pressed="false">Helskärm</button>
       </div>
       <div class="stage">
-        <canvas id="game" width="640" height="360" aria-label="Spelplan med plattformar, mynt och hinder"></canvas>
+        <div class="game-view">
+          <canvas id="game" width="640" height="360" aria-label="Spelplan med plattformar, mynt och hinder"></canvas>
+          <div class="boss-dialog" id="boss-dialog" role="dialog" aria-modal="true" aria-labelledby="boss-dialog-text" hidden>
+            <button type="button" class="dialog-card" id="dialog-continue">
+              <span class="dialog-speaker">BOSSEN</span>
+              <span id="boss-dialog-text">Du klara dig hela vägen hit, men här tar det stopp!</span>
+              <span class="dialog-hint">TRYCK FÖR ATT FORTSÄTTA ↗</span>
+            </button>
+          </div>
+        </div>
         <div class="overlay" id="overlay">
           <div class="overlay-card">
             <p class="eyebrow" id="overlay-kicker">REDO FÖR ETT ÄVENTYR?</p>
@@ -50,13 +59,6 @@
           </div>
         </div>
         <div class="boss-warning" id="boss-warning" role="status" hidden></div>
-        <div class="boss-dialog" id="boss-dialog" role="dialog" aria-modal="true" aria-labelledby="boss-dialog-text" hidden>
-          <button type="button" class="dialog-card" id="dialog-continue">
-            <span class="dialog-speaker">BOSSEN</span>
-            <span id="boss-dialog-text">Du klara dig hela vägen hit, men här tar det stopp!</span>
-            <span class="dialog-hint">TRYCK FÖR ATT FORTSÄTTA ↗</span>
-          </button>
-        </div>
       </div>
       <div class="game-bottom"><span id="game-tip">✳ &nbsp; SAMLA MYNT. HITTA UT. FORTSÄTT UTFORSKA.</span><span id="door-status">DÖRREN ÄR LÅST</span></div>
     </section>
