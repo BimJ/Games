@@ -4,6 +4,10 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const overlay = document.getElementById("overlay");
 const startButton = document.getElementById("start-button");
+const bossButton = document.getElementById("boss-button");
+const bossDialog = document.getElementById("boss-dialog");
+const dialogContinue = document.getElementById("dialog-continue");
+const bossWarning = document.getElementById("boss-warning");
 const coinsLabel = document.getElementById("coins");
 const scoreLabel = document.getElementById("score");
 const levelLabel = document.getElementById("level");
@@ -17,6 +21,9 @@ const JUMP = -8;
 const PLAYER_SIZE = 18;
 const STEP = 1000 / 60;
 const BOSS_DURATION = 60 * 60;
+const LASER_WARNING = 4 * 60;
+const LASER_DURATION = 60;
+const LASER_STARTS = [40 * 60, 46 * 60, 52 * 60];
 const game = { state: "start", score: 0, level: 1, coins: 0, camera: 0, platforms: [], items: [], hazards: [], door: null, player: null, boss: null };
 
 function randomInt(min, max) {
@@ -42,6 +49,8 @@ function difficulty() {
 
 function generateLevel() {
   game.boss = null;
+  bossDialog.hidden = true;
+  bossWarning.hidden = true;
   game.coins = 0;
   game.camera = 0;
   if (game.level % 6 === 0) {
@@ -86,7 +95,7 @@ function generateBossLevel() {
   game.door = null;
   game.worldWidth = WIDTH;
   game.player = { x: 55, y: 268 - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1 };
-  game.boss = { remaining: BOSS_DURATION, shotTimer: 120, rockets: [] };
+  game.boss = { remaining: BOSS_DURATION, shotTimer: 120, rockets: [], dialogueShown: false, laser: null };
   updateHud();
 }
 
@@ -112,10 +121,10 @@ function clearControls() {
   document.querySelectorAll("[data-control]").forEach(button => button.classList.remove("pressed"));
 }
 
-function startRun() {
+function startRun(level = 1) {
   clearControls();
   game.score = 0;
-  game.level = 1;
+  game.level = level;
   generateLevel();
   game.state = "playing";
   overlay.hidden = true;
@@ -124,6 +133,7 @@ function startRun() {
 function endRun() {
   game.state = "over";
   clearControls();
+  bossWarning.hidden = true;
   document.getElementById("overlay-kicker").textContent = "ÄVENTYRET ÄR INTE ÖVER";
   document.getElementById("overlay-title").innerHTML = "FÖRSÖK IGEN<span>.</span>";
   document.getElementById("overlay-text").textContent = `Du nådde nivå ${game.level} och samlade ${game.score} poäng. Ett nytt äventyr väntar!`;
@@ -139,14 +149,64 @@ function jump() {
   }
 }
 
+function showBossDialogue() {
+  game.boss.dialogueShown = true;
+  game.state = "dialogue";
+  clearControls();
+  bossDialog.hidden = false;
+  dialogContinue.focus({ preventScroll: true });
+}
+
+function makeCover() {
+  const p = game.player;
+  const platforms = game.platforms.slice(4);
+  const distance = platform => Math.abs(p.x + p.w / 2 - (platform.x + platform.w / 2)) + Math.abs(p.y + p.h - platform.y) * 0.45;
+  const platform = platforms.reduce((closest, candidate) => distance(candidate) < distance(closest) ? candidate : closest);
+  return {
+    wall: { x: platform.x + platform.w - 8, y: platform.y - 85, w: 8, h: 85 },
+    safe: { x: platform.x, y: platform.y - 85, w: platform.w - 8, h: 85 }
+  };
+}
+
+function protectedByCover(player, safe) {
+  return player.x >= safe.x && player.x + player.w <= safe.x + safe.w &&
+    player.y >= safe.y && player.y + player.h <= safe.y + safe.h + 1;
+}
+
+function updateBossWarning(boss, elapsed) {
+  let message = "";
+  if (boss.laser) {
+    if (boss.laser.timer < LASER_WARNING) {
+      const seconds = Math.ceil((LASER_WARNING - boss.laser.timer) / 60);
+      message = `ÖGONEN LADDAR! GÖM DIG BAKOM VÄGGEN · ${seconds}`;
+    } else {
+      message = "LASER! STANNA BAKOM VÄGGEN";
+    }
+  } else if (elapsed < BOSS_DURATION - 60 && elapsed % 600 >= 540) {
+    message = "RAKETSALVA PÅ VÄG — HITTA LUCKAN!";
+  }
+  if (bossWarning.textContent !== message) bossWarning.textContent = message;
+  bossWarning.hidden = !message;
+}
+
 function updateBoss() {
   const boss = game.boss;
   boss.remaining--;
+  const elapsed = BOSS_DURATION - boss.remaining;
   if (boss.remaining % 60 === 0) updateHud();
   if (boss.remaining <= 0) {
     game.level++;
     generateLevel();
     return;
+  }
+  if (LASER_STARTS.includes(elapsed)) {
+    boss.laser = { ...makeCover(), timer: 0 };
+  }
+  if (elapsed % 600 === 0) {
+    for (let lane = 0; lane < 20; lane++) {
+      if (lane >= 10 && lane <= 12) continue;
+      boss.rockets.push({ x: 585, y: lane * 18, w: 16, h: 12, vx: -2.8 * difficulty(), vy: 0 });
+    }
   }
   boss.shotTimer--;
   if (boss.shotTimer <= 0) {
@@ -159,15 +219,28 @@ function updateBoss() {
     boss.rockets.push({ x, y, w: 16, h: 10, vx: dx / distance * speed, vy: dy / distance * speed });
     boss.shotTimer = Math.max(90, Math.round(180 / difficulty()));
   }
+  const remainingRockets = [];
   for (const rocket of boss.rockets) {
     rocket.x += rocket.vx;
     rocket.y += rocket.vy;
+    if (boss.laser && overlaps(rocket, boss.laser.wall)) continue;
     if (overlaps(game.player, rocket)) {
       endRun();
       return;
     }
+    if (rocket.x > -30 && rocket.x < WIDTH + 30 && rocket.y > -30 && rocket.y < HEIGHT + 30) remainingRockets.push(rocket);
   }
-  boss.rockets = boss.rockets.filter(rocket => rocket.x > -30 && rocket.x < WIDTH + 30 && rocket.y > -30 && rocket.y < HEIGHT + 30);
+  boss.rockets = remainingRockets;
+  if (boss.laser) {
+    boss.laser.timer++;
+    if (boss.laser.timer >= LASER_WARNING + LASER_DURATION) {
+      boss.laser = null;
+    } else if (boss.laser.timer >= LASER_WARNING && !protectedByCover(game.player, boss.laser.safe)) {
+      endRun();
+      return;
+    }
+  }
+  updateBossWarning(boss, elapsed);
 }
 
 function update() {
@@ -224,6 +297,10 @@ function update() {
   }
   game.camera = Math.max(0, Math.min(game.worldWidth - WIDTH, p.x - WIDTH * 0.35));
   if (game.boss) {
+    if (!game.boss.dialogueShown && p.x + p.w / 2 >= WIDTH / 2) {
+      showBossDialogue();
+      return;
+    }
     updateBoss();
   } else if (game.coins === 3 && overlaps(p, game.door)) {
     game.level++;
@@ -254,6 +331,78 @@ function drawBackground() {
     ctx.fillRect(x, 25 + (i * 79) % 205, 2, 2);
   }
   ctx.globalAlpha = 1;
+}
+
+function drawBoss(boss) {
+  const breath = Math.sin(performance.now() / 550);
+  const charging = boss.laser && boss.laser.timer < LASER_WARNING;
+  const glow = charging ? 12 + 9 * (0.5 + 0.5 * Math.sin(performance.now() / 110)) : 8;
+  ctx.save();
+  ctx.translate(608, 330);
+  ctx.scale(1 + breath * 0.025, 1 + breath * 0.035);
+  ctx.fillStyle = "#634668";
+  ctx.beginPath();
+  ctx.ellipse(-13, -7, 9, 7, 0, 0, Math.PI * 2);
+  ctx.ellipse(13, -7, 9, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#815b81";
+  ctx.lineWidth = 9;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-17, -48);
+  ctx.quadraticCurveTo(-31, -39, -27, -18);
+  ctx.moveTo(17, -48);
+  ctx.quadraticCurveTo(29, -39, 26, -18);
+  ctx.stroke();
+  ctx.fillStyle = "#8c638d";
+  ctx.beginPath();
+  ctx.ellipse(0, -30, 21, 29, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#a578a1";
+  ctx.beginPath();
+  ctx.moveTo(-20, -58);
+  ctx.lineTo(-21, -79);
+  ctx.lineTo(-8, -69);
+  ctx.quadraticCurveTo(0, -72, 8, -69);
+  ctx.lineTo(21, -79);
+  ctx.lineTo(20, -58);
+  ctx.quadraticCurveTo(18, -41, 0, -41);
+  ctx.quadraticCurveTo(-18, -41, -20, -58);
+  ctx.fill();
+  ctx.shadowColor = "#ff4059";
+  ctx.shadowBlur = glow;
+  ctx.fillStyle = charging ? "#fff0bc" : "#ff8895";
+  ctx.beginPath();
+  ctx.ellipse(-8, -58, 4, 3, -0.3, 0, Math.PI * 2);
+  ctx.ellipse(8, -58, 4, 3, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawLaser(laser) {
+  const { wall, safe, timer } = laser;
+  if (timer >= LASER_WARNING) {
+    ctx.fillStyle = "#ef49638c";
+    ctx.beginPath();
+    ctx.rect(0, 0, WIDTH, HEIGHT);
+    ctx.rect(safe.x, safe.y, safe.w, safe.h);
+    ctx.fill("evenodd");
+    ctx.strokeStyle = "#ffd1c9";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(600, 272);
+    ctx.lineTo(wall.x + wall.w, wall.y + 20);
+    ctx.moveTo(616, 272);
+    ctx.lineTo(wall.x + wall.w, wall.y + 45);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = "#d4c6e32b";
+    ctx.fillRect(safe.x, safe.y, safe.w, safe.h);
+  }
+  ctx.fillStyle = "#554659";
+  ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+  ctx.fillStyle = "#d5b9d1";
+  ctx.fillRect(wall.x + wall.w - 3, wall.y, 3, wall.h);
 }
 
 function draw() {
@@ -326,20 +475,7 @@ function draw() {
     }
   }
   if (game.boss) {
-    ctx.fillStyle = "#9c6a9c";
-    ctx.beginPath();
-    ctx.moveTo(585, 330);
-    ctx.lineTo(589, 275);
-    ctx.lineTo(598, 282);
-    ctx.lineTo(608, 265);
-    ctx.lineTo(618, 282);
-    ctx.lineTo(628, 275);
-    ctx.lineTo(633, 330);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#f4c38f";
-    ctx.fillRect(596, 294, 7, 5);
-    ctx.fillRect(614, 294, 7, 5);
+    drawBoss(game.boss);
     for (const rocket of game.boss.rockets) {
       ctx.save();
       ctx.translate(rocket.x + rocket.w / 2, rocket.y + rocket.h / 2);
@@ -359,6 +495,7 @@ function draw() {
       ctx.fill();
       ctx.restore();
     }
+    if (game.boss.laser) drawLaser(game.boss.laser);
   }
   const p = game.player;
   ctx.fillStyle = "#d8b8ee";
@@ -380,7 +517,7 @@ window.addEventListener("keydown", event => {
   const control = keyMap[event.code];
   if (!control) return;
   if (game.state !== "playing") {
-    if (event.code === "Space" && event.target.tagName !== "BUTTON") {
+    if (game.state !== "dialogue" && event.code === "Space" && event.target.tagName !== "BUTTON") {
       event.preventDefault();
       startRun();
     }
@@ -398,7 +535,12 @@ window.addEventListener("keyup", event => {
   syncKeys();
 });
 window.addEventListener("blur", clearControls);
-startButton.addEventListener("click", startRun);
+startButton.addEventListener("click", () => startRun());
+bossButton.addEventListener("click", () => startRun(6));
+dialogContinue.addEventListener("click", () => {
+  bossDialog.hidden = true;
+  game.state = "playing";
+});
 document.querySelectorAll("[data-control]").forEach(button => {
   const control = button.dataset.control;
   button.addEventListener("pointerdown", event => {

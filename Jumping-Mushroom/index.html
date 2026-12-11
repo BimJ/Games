@@ -23,7 +23,6 @@
         <h1>MIDNATTS-HOPP<span>.</span></h1>
         <p class="intro-text">Ett litet hopp in i det okända.</p>
       </div>
-      <div class="level-badge"><span>DIN RESA</span><strong>NIVÅ <span id="level">01</span></strong></div>
     </div>
 
     <section class="game-frame" aria-label="MIDNATTS-HOPP spelplan">
@@ -31,6 +30,7 @@
         <div class="game-brand"><span class="game-dot"></span> MIDNATTS-HOPP <span class="game-brand-muted">/ ÄVENTYRET</span></div>
         <div class="stats" aria-live="polite">
           <div><span id="objective-label">MYNT</span><strong id="coins">0 / 3</strong></div>
+          <div><span>NIVÅ</span><strong id="level">01</strong></div>
           <div><span>POÄNG</span><strong id="score">0000</strong></div>
         </div>
         <button type="button" class="fullscreen-button" data-fullscreen-toggle aria-pressed="false">Helskärm</button>
@@ -42,9 +42,20 @@
             <p class="eyebrow" id="overlay-kicker">REDO FÖR ETT ÄVENTYR?</p>
             <h2 id="overlay-title">UT OCH HOPPA<span>!</span></h2>
             <p id="overlay-text">Samla tre mynt och hitta dörren. Efter fem nivåer väntar en boss!</p>
-            <button type="button" class="start-button" id="start-button">STARTA SPELET <span aria-hidden="true">↗</span></button>
+            <div class="menu-actions">
+              <button type="button" class="start-button" id="start-button">STARTA SPELET <span aria-hidden="true">↗</span></button>
+              <button type="button" class="start-button boss-button" id="boss-button">BOSSBANA <span aria-hidden="true">↗</span></button>
+            </div>
             <p class="overlay-hint">PILTANGENTER / A D FÖR ATT RÖRA DIG · ↑ / W / MELLANSLAG FÖR ATT HOPPA</p>
           </div>
+        </div>
+        <div class="boss-warning" id="boss-warning" role="status" hidden></div>
+        <div class="boss-dialog" id="boss-dialog" role="dialog" aria-modal="true" aria-labelledby="boss-dialog-text" hidden>
+          <button type="button" class="dialog-card" id="dialog-continue">
+            <span class="dialog-speaker">BOSSEN</span>
+            <span id="boss-dialog-text">Du klara dig hela vägen hit, men här tar det stopp!</span>
+            <span class="dialog-hint">TRYCK FÖR ATT FORTSÄTTA ↗</span>
+          </button>
         </div>
       </div>
       <div class="game-bottom"><span id="game-tip">✳ &nbsp; SAMLA MYNT. HITTA UT. FORTSÄTT UTFORSKA.</span><span id="door-status">DÖRREN ÄR LÅST</span></div>
@@ -52,7 +63,7 @@
 
     <div class="below-game">
       <p><strong>SÅ SPELAR DU</strong><span>Rör dig med <kbd>←</kbd> <kbd>→</kbd> eller <kbd>A</kbd> <kbd>D</kbd>. Hoppa med <kbd>↑</kbd>, <kbd>W</kbd> eller <kbd>mellanslag</kbd>.</span></p>
-      <p><strong>DITT UPPDRAG</strong><span>Samla tre mynt för att öppna dörren. Efter fem vanliga nivåer väntar en boss: undvik raketerna i 60 sekunder!</span></p>
+      <p><strong>DITT UPPDRAG</strong><span>Samla tre mynt för att öppna dörren. På bossbanan: hoppa genom raketluckan och göm dig bakom väggen när ögonen laddar!</span></p>
     </div>
     <div class="touch-controls" aria-label="Pekskärmskontroller">
       <div class="direction-controls">
