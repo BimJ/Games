@@ -16,6 +16,7 @@ const controls = { left: false, right: false, jump: false };
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
 const SPEED = 2.8;
+const BOSS_PLAYER_MAX_X = 555;
 const GRAVITY = 0.38;
 const JUMP = -8;
 const PLAYER_SIZE = 18;
@@ -160,10 +161,8 @@ function showBossDialogue() {
 }
 
 function makeCover() {
-  const p = game.player;
-  const platforms = game.platforms.slice(4);
-  const distance = platform => Math.abs(p.x + p.w / 2 - (platform.x + platform.w / 2)) + Math.abs(p.y + p.h - platform.y) * 0.45;
-  const platform = platforms.reduce((closest, candidate) => distance(candidate) < distance(closest) ? candidate : closest);
+  const platforms = game.platforms.filter(platform => platform.x <= BOSS_PLAYER_MAX_X);
+  const platform = platforms[randomInt(0, platforms.length - 1)];
   return { wall: { x: platform.x + platform.w - 14, y: platform.y - 120, w: 14, h: 160 } };
 }
 
@@ -284,7 +283,7 @@ function update() {
   const p = game.player;
   const direction = Number(controls.right) - Number(controls.left);
   if (direction) p.facing = direction;
-  const maxX = game.boss ? 555 : game.worldWidth - p.w;
+  const maxX = game.boss ? BOSS_PLAYER_MAX_X : game.worldWidth - p.w;
   p.x = Math.max(0, Math.min(maxX, p.x + direction * SPEED));
   for (const platform of game.platforms) {
     if (overlaps(p, platform)) {
