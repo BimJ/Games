@@ -119,16 +119,17 @@ body {
 }
 .small-btn:hover { border-color: var(--accent); }
 
-.play-area { display: flex; flex-direction: column; gap: 12px; align-items: center; }
-
-.canvas-wrap {
-  position: relative;
-  flex: none;
-  width: min(100%, max(280px, calc(160vh - 520px)));
-  min-width: 0;
+.play-area {
   border: 3px solid #5a4a2e;
   border-radius: 12px;
   overflow: hidden;
+  background: var(--panel);
+}
+
+.canvas-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
   background: #000;
   line-height: 0;
 }
@@ -136,16 +137,16 @@ html:fullscreen #game-screen { max-width: none; }
 #board { width: 100%; height: auto; display: block; touch-action: none; cursor: crosshair; }
 
 .side {
-  width: min(100%, max(280px, calc(160vh - 520px)));
-  background: var(--panel);
-  border: 2px solid var(--line);
-  border-radius: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(240px, 2fr);
+  gap: 8px 16px;
+  border-top: 3px solid #5a4a2e;
   padding: 12px;
 }
-.side h3 { margin: 0 0 10px; text-transform: uppercase; letter-spacing: 1px; font-size: 1rem; }
+.side h3 { grid-column: 1 / -1; margin: 0; text-transform: uppercase; letter-spacing: 1px; font-size: 1rem; }
 
 .tower-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; }
-.panel-details { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin-top: 12px; }
+.panel-details { min-width: 0; }
 
 .tower-btn {
   font: inherit;
@@ -194,7 +195,12 @@ html:fullscreen #game-screen { max-width: none; }
 .info .btns button:disabled { opacity: .45; cursor: not-allowed; }
 .muted { color: var(--muted); margin: 0; }
 
-.wave-btn { flex: 1 1 150px; padding: 12px 8px; font-size: 1.05rem; }
+.wave-btn { color: #fff; font-weight: bold; background: linear-gradient(#e0993f, var(--accent-dark)); border-color: #5e3a0d; }
+.wave-btn:disabled { filter: grayscale(.8); opacity: .6; cursor: not-allowed; }
+
+@media (max-width: 700px) {
+  .side { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* ---------- Overlay (seger/förlust) ---------- */
 .overlay {
