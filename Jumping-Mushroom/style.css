@@ -37,9 +37,16 @@ canvas { width: 100%; height: auto; display: block; aspect-ratio: 16 / 9; }
 .touch-controls { display: flex; justify-content: space-between; gap: 15px; margin: 10px 0 25px; }.direction-controls { display: flex; gap: 10px; }.touch-controls button { min-width: 66px; min-height: 54px; border: 1px solid #66536f; background: #31283c; color: #eadcf5; font-weight: 800; font-size: 20px; cursor: pointer; touch-action: none; user-select: none; }.touch-controls button:active, .touch-controls button.pressed { background: #6b547a; }.touch-controls .jump-control { padding: 0 23px; font-size: 11px; letter-spacing: .1em; }
 footer { color: #766d7e; text-align: center; padding: 25px 20px 35px; font-size: 9px; } footer span { color: #c1a2db; font-size: 15px; margin-left: 7px; }
 html:fullscreen .header, html:fullscreen .intro, html:fullscreen .below-game, html:fullscreen footer { display: none; }
-html:fullscreen .shell { max-width: none; min-height: 100vh; padding: 8px 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-html:fullscreen .game-frame, html:fullscreen .touch-controls { width: min(100%, max(280px, calc(177.7778vh - 338px))); }
-html:fullscreen .touch-controls { margin: 10px 0 0; }
+html:fullscreen .shell { max-width: none; height: 100vh; height: 100dvh; min-height: 0; padding: 8px 16px; display: flex; flex-direction: column; }
+html:fullscreen .game-frame { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+html:fullscreen .game-topbar, html:fullscreen .game-bottom, html:fullscreen .touch-controls { flex: none; }
+html:fullscreen .stage { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-height: 0; }
+html:fullscreen .stage canvas { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+html:fullscreen .touch-controls { margin: 8px 0 0; }
+@supports (width: 1cqw) {
+  html:fullscreen .stage { container-type: size; }
+  html:fullscreen .stage canvas { width: min(100cqw, 177.7778cqh); }
+}
 @media (max-width: 600px) {
   .header { height: 64px; padding: 0 18px; }.shell { padding: 34px 12px 0; }.intro { padding: 0 4px; }
   h1 { font-size: clamp(1.8rem, 7vw, 3rem); }
@@ -56,4 +63,23 @@ html:fullscreen .touch-controls { margin: 10px 0 0; }
   .menu-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
   .menu-actions .start-button { padding: 8px 4px; font-size: 9px; letter-spacing: .03em; }
   .menu-actions .start-button span { display: none; }
+}
+@media (max-width: 520px) {
+  html:fullscreen .game-brand { display: none; }
+}
+@media (max-height: 600px) {
+  html:fullscreen .shell { padding: 4px 8px; }
+  html:fullscreen .game-topbar { min-height: 0; padding: 4px 10px; }
+  html:fullscreen .game-bottom { min-height: 0; padding: 5px 10px; }
+  html:fullscreen .touch-controls { margin-top: 4px; }
+  html:fullscreen .touch-controls button { min-height: 42px; }
+  html:fullscreen .overlay { padding: 4px; }
+  html:fullscreen .overlay-card { padding: 8px 10px; }
+  html:fullscreen .overlay-card .eyebrow { font-size: 8px; margin-bottom: 5px; }
+  html:fullscreen .overlay-card h2 { font-size: clamp(1.3rem, 4vw, 2rem); margin-bottom: 6px; }
+  html:fullscreen .overlay-card > p:not(.eyebrow):not(.overlay-hint) { font-size: 11px; line-height: 1.25; margin-bottom: 7px; }
+  html:fullscreen .start-button { padding: 7px 10px; font-size: 10px; }
+  html:fullscreen .start-button span { margin-left: 5px; }
+  html:fullscreen .overlay-hint { display: none; }
+  html:fullscreen .dialog-card { padding: 12px; gap: 6px; font-size: 13px; }
 }

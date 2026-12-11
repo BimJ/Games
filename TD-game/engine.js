@@ -254,13 +254,14 @@ function statRows(s) {
 
 function updateInfo() {
   const race = RACES[G.race];
+  infoEl.classList.toggle('has-selected-tower', Boolean(G.selected));
   if (G.selected) {
     const t = G.selected, s = towerStage(G.race, t.slot, t.level), d = race.towers[t.slot];
     const maxed = t.level >= 3;
     infoEl.innerHTML = `
       <h4>${s.name} <small>(nivå ${t.level})</small></h4>
       <p class="muted atk">${d.atk}</p>
-      ${statRows(s)}
+      <div class="stats">${statRows(s)}</div>
       ${maxed ? '' : `<div class="evo"><span id="pv-cur"></span><span class="arrow">→</span><span id="pv-next"></span></div>
         <p class="muted atk"><b>${d.names[t.level]}:</b> ${d.up[t.level - 1]}</p>`}
       <div class="btns">
@@ -279,7 +280,7 @@ function updateInfo() {
     infoEl.innerHTML = `
       <h4>${s.name}</h4>
       <p class="muted atk">${d.atk}</p>
-      ${statRows(s)}
+      <div class="stats">${statRows(s)}</div>
       <p class="muted" style="margin-top:8px">Klicka på en markerad ruta för att placera. Esc avbryter.</p>`;
   } else {
     infoEl.innerHTML = '<p class="muted">Välj ett torn ovan (eller tangent 1–4) och klicka på kartan för att placera det. Klicka på ett placerat torn för att uppgradera.</p>';

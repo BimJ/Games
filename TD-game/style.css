@@ -133,7 +133,6 @@ body {
   background: #000;
   line-height: 0;
 }
-html:fullscreen #game-screen { max-width: none; }
 #board { width: 100%; height: auto; display: block; touch-action: none; cursor: crosshair; }
 
 .side {
@@ -200,6 +199,70 @@ html:fullscreen #game-screen { max-width: none; }
 
 @media (max-width: 700px) {
   .side { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Helskärm ---------- */
+html:fullscreen #game-screen:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  max-width: none;
+  padding: 8px;
+}
+html:fullscreen .hud { flex: none; }
+html:fullscreen .play-area { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+html:fullscreen .canvas-wrap { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-height: 0; }
+html:fullscreen #board { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+html:fullscreen .side { flex: none; }
+html:fullscreen .tower-list { align-self: start; }
+html:fullscreen .info .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1px 6px; }
+html:fullscreen .info .row { gap: 4px; }
+html:fullscreen .info .evo canvas { width: 32px !important; height: 32px !important; }
+
+@supports (width: 1cqw) {
+  html:fullscreen .canvas-wrap { container-type: size; }
+  html:fullscreen #board { width: min(100cqw, 160cqh); }
+}
+
+@media (max-height: 600px) {
+  html:fullscreen .hud { gap: 4px; padding: 4px 6px; margin-bottom: 6px; }
+  html:fullscreen .hud-item { font-size: .9rem; padding: 2px 4px; }
+  html:fullscreen .hud .small-btn { padding: 4px 6px; font-size: .85rem; }
+  html:fullscreen .side { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; padding: 6px; }
+  html:fullscreen .side h3 { font-size: .85rem; }
+  html:fullscreen .tower-list { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  html:fullscreen .tower-btn { padding: 2px; }
+  html:fullscreen .tower-btn canvas { width: 20px !important; height: 20px !important; }
+  html:fullscreen .tower-btn .tname, html:fullscreen .tower-btn .tcost { font-size: .65rem; overflow-wrap: anywhere; }
+  html:fullscreen .info { padding: 5px; font-size: .72rem; line-height: 1.15; }
+  html:fullscreen .info h4 { margin-bottom: 2px; }
+  html:fullscreen .info .atk { font-size: .7rem; margin: 2px 0; }
+  html:fullscreen .info .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 6px; }
+  html:fullscreen .info .evo { margin: 3px 0; padding: 2px; }
+  html:fullscreen .info .evo canvas { width: 20px !important; height: 20px !important; }
+  html:fullscreen .info .btns { margin-top: 4px; }
+  html:fullscreen .info .btns button { font-size: .7rem; padding: 4px 2px; }
+  html:fullscreen .info.has-selected-tower { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; }
+  html:fullscreen .info.has-selected-tower h4, html:fullscreen .info.has-selected-tower h4 + .atk,
+  html:fullscreen .info.has-selected-tower .btns { grid-column: 1 / -1; }
+  html:fullscreen .info.has-selected-tower .stats { grid-column: 1; grid-row: 3 / span 2; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  html:fullscreen .info.has-selected-tower .evo { grid-column: 2; grid-row: 3; align-self: center; }
+  html:fullscreen .info.has-selected-tower .evo + .atk { grid-column: 2; grid-row: 4; }
+}
+
+@media (max-height: 600px) and (min-aspect-ratio: 6/5) {
+  html:fullscreen .play-area { flex-direction: row; }
+  html:fullscreen .canvas-wrap { width: auto; }
+  html:fullscreen .side { width: clamp(300px, 36vw, 430px); border-top: 0; border-left: 3px solid #5a4a2e; }
+}
+
+@media (max-width: 650px) and (max-height: 400px) and (min-aspect-ratio: 6/5) {
+  html:fullscreen .hud { gap: 2px; padding: 3px; }
+  html:fullscreen .hud-item { font-size: .75rem; padding: 2px; }
+  html:fullscreen .hud .small-btn { font-size: .7rem; padding: 3px; }
+  html:fullscreen .hud-spacer { display: none; }
 }
 
 /* ---------- Overlay (seger/förlust) ---------- */
