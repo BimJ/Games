@@ -10,5 +10,12 @@ Hi! This repository is my personal sandbox where I experiment with code, prototy
 ## Status & Expectations
 Because this is an active testing ground, things here are experimental, evolving, and sometimes unfinished. Expect works-in-progress, rough edges, and frequent changes as new ideas take shape.
 
+## Game Lab
+The repository root contains the [Game Lab](index.html), a landing page for the game projects. Add a card there when a new game is ready to share, linking to its playable page or clearly noting if it must be run locally. The main BimJ website links to the hub at `https://bimj.github.io/Games/`.
+
+The [Jumping-Mushroom](Jumping-Mushroom/) project (Cave Traps) is playable in the browser. Move with the arrow keys or A/D, and jump with Up, W, or Space. Touch controls are also available. Collect three coins to open the door to the next randomly generated level.
+
+The original Python/Pyxel version is preserved in the same directory. To run it, use `python Main.py` from the `Jumping-Mushroom` directory with Pyxel installed.
+
 ## License & Usage
 You are welcome to look around, inspect the code, play the prototypes, and get inspired. However, please read the [License](LICENSE.md) before reusing anything. All code and assets are either created by me or used with explicit permission, and you may not copy or reuse the code for your own projects without asking for my approval first.

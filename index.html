@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Upptäck och testa BimJs spelprojekt, från tidiga experiment till spelbara prototyper.">
+  <meta name="theme-color" content="#0b0d16">
+  <title>Game Lab — BimJ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="./" aria-label="BimJ Game Lab, startsida">
+        <span class="brand-mark" aria-hidden="true">B<span>J</span></span>
+        <span class="brand-name">BIMJ <span> / GAME LAB</span></span>
+      </a>
+      <nav aria-label="Huvudnavigering">
+        <a class="nav-active" href="#spel">Spelen</a>
+        <a class="nav-home" href="https://bimj.github.io/">Startsidan <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero shell" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="status-dot"></span> EN PLATS FÖR NYA IDÉER</p>
+        <h1 id="hero-title">VÄLKOMMEN TILL<br><span>GAME LAB<span class="title-period">.</span></span></h1>
+        <p class="hero-description">Här blir idéer till spel. Utforska mina projekt, testa prototyper och följ med på resan från första idé till färdigt spel.</p>
+        <a class="button button-primary" href="#spel">UTFORSKA SPELEN <span aria-hidden="true">↓</span></a>
+        <div class="hero-note"><span class="note-icon" aria-hidden="true">✦</span> Byggt för spelglädje och experiment.</div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="orbit orbit-one"></div>
+        <div class="orbit orbit-two"></div>
+        <div class="art-glow"></div>
+        <div class="art-cross cross-one">+</div>
+        <div class="art-cross cross-two">+</div>
+        <div class="art-label label-one">PLAYER_01 <span>●</span></div>
+        <div class="art-label label-two">NEW WORLDS<br><strong>LOADING...</strong></div>
+        <svg class="controller" viewBox="0 0 400 270" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M92 75C115 60 146 67 169 73H231C254 67 285 60 308 75C338 94 360 160 365 195C369 225 355 239 336 234C316 229 296 202 280 187C273 181 266 179 255 179H145C134 179 127 181 120 187C104 202 84 229 64 234C45 239 31 225 35 195C40 160 62 94 92 75Z" fill="#171C30" stroke="#626A91" stroke-width="3"/>
+          <path d="M85 105C97 79 120 76 147 82M315 105C303 79 280 76 253 82" stroke="#3B425E" stroke-width="3" stroke-linecap="round"/>
+          <path d="M99 117H117V99H137V117H155V137H137V155H117V137H99V117Z" fill="#292F49" stroke="#747D9D" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="281" cy="106" r="11" fill="#BA9BFF"/>
+          <circle cx="306" cy="130" r="11" fill="#9DF4DD"/>
+          <circle cx="256" cy="130" r="11" fill="#F6B4E2"/>
+          <circle cx="281" cy="154" r="11" fill="#8AA5FF"/>
+          <rect x="177" y="115" width="17" height="5" rx="2.5" fill="#838BAA"/>
+          <rect x="206" y="115" width="17" height="5" rx="2.5" fill="#838BAA"/>
+          <circle cx="175" cy="153" r="15" fill="#101321" stroke="#555E7C" stroke-width="3"/>
+          <circle cx="225" cy="153" r="15" fill="#101321" stroke="#555E7C" stroke-width="3"/>
+        </svg>
+        <div class="art-caption">PRESS START <span>✳</span> KEEP EXPLORING</div>
+      </div>
+    </section>
+
+    <section class="games-section" id="spel" aria-labelledby="games-title">
+      <div class="shell">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow"><span class="section-number">01 /</span> VÄLJ DITT ÄVENTYR</p>
+            <h2 id="games-title">SPELEN<span class="title-period">.</span></h2>
+          </div>
+          <p>Stora idéer börjar ofta smått.<br>Här hittar du det jag bygger just nu.</p>
+        </div>
+
+        <div class="game-grid">
+          <article class="game-card featured-card">
+            <div class="game-visual td-visual">
+              <div class="visual-top"><span class="visual-tag"><span class="status-dot"></span> SPELBAR PROTOTYP</span><span class="visual-index">01 / 02</span></div>
+              <svg class="td-map" viewBox="0 0 620 280" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M-20 215H110V143H240V207H358V93H486V140H650" stroke="#0C171D" stroke-width="68" stroke-linejoin="round"/>
+                <path d="M-20 215H110V143H240V207H358V93H486V140H650" stroke="#647861" stroke-width="48" stroke-linejoin="round"/>
+                <path d="M-20 215H110V143H240V207H358V93H486V140H650" stroke="#ABB998" stroke-opacity=".38" stroke-width="2" stroke-dasharray="7 12" stroke-linejoin="round"/>
+                <g fill="#203C35" stroke="#6F9B78" stroke-width="3"><circle cx="72" cy="91" r="29"/><circle cx="192" cy="227" r="29"/><circle cx="305" cy="91" r="29"/><circle cx="430" cy="206" r="29"/><circle cx="558" cy="64" r="29"/></g>
+                <g fill="#B5E5A4"><path d="M72 70L82 81H77V94H67V81H62L72 70Z"/><path d="M192 206L202 217H197V230H187V217H182L192 206Z"/><path d="M305 70L315 81H310V94H300V81H295L305 70Z"/><path d="M430 185L440 196H435V209H425V196H420L430 185Z"/><path d="M558 43L568 54H563V67H553V54H548L558 43Z"/></g>
+                <g fill="#E9B878"><circle cx="38" cy="215" r="7"/><circle cx="60" cy="215" r="7"/><circle cx="82" cy="215" r="7"/></g>
+              </svg>
+              <div class="visual-bottom"><span>STRATEGI / FÖRSVAR</span><span>✳</span></div>
+            </div>
+            <div class="card-content">
+              <div class="card-meta"><span>01 — BROWSER GAME</span><span class="live-label"><span class="status-dot"></span> SPELBAR</span></div>
+              <h3>TD-game <span>↗</span></h3>
+              <p>Välj ditt folk, bygg och uppgradera torn och försvara riket mot våg efter våg av fiender.</p>
+              <div class="card-footer">
+                <div class="tags"><span>STRATEGI</span><span>TOWER DEFENSE</span></div>
+                <a class="play-link" href="TD-game/">SPELA NU <span aria-hidden="true">↗</span><span class="sr-only"> — TD-game</span></a>
+              </div>
+            </div>
+          </article>
+
+          <article class="game-card">
+            <div class="game-visual cave-visual">
+              <div class="visual-top"><span class="visual-tag"><span class="status-dot"></span> SPELBAR PROTOTYP</span><span class="visual-index">02 / 02</span></div>
+              <div class="cave-scene" aria-hidden="true">
+                <div class="cave-moon"></div>
+                <div class="cave-platform platform-one"></div>
+                <div class="cave-platform platform-two"></div>
+                <div class="cave-platform platform-three"></div>
+                <div class="cave-coin coin-one"></div>
+                <div class="cave-coin coin-two"></div>
+                <div class="cave-character"><span></span></div>
+              </div>
+              <div class="visual-bottom"><span>PLATTFORM / EXPERIMENT</span><span>✳</span></div>
+            </div>
+            <div class="card-content">
+              <div class="card-meta"><span>02 — BROWSER GAME</span><span class="live-label"><span class="status-dot"></span> SPELBAR</span></div>
+              <h3>Cave Traps <span>↗</span></h3>
+              <p>Hoppa mellan plattformar, samla mynt och undvik fällor på väg genom grottan.</p>
+              <div class="card-footer">
+                <div class="tags"><span>PLATTFORM</span><span>ÄVENTYR</span></div>
+                <a class="play-link" href="Jumping-Mushroom/">SPELA NU <span aria-hidden="true">↗</span><span class="sr-only"> — Cave Traps</span></a>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="bottom-note"><span class="note-icon" aria-hidden="true">✳</span><p><strong>Fler världar är på gång.</strong> Game Lab växer i takt med nya idéer.</p><span class="bottom-arrow" aria-hidden="true">↗</span></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner"><span>© BIMJ <span class="footer-divider">/</span> GAME LAB</span><span>SKAPAT FÖR ATT SPELA & UTFORSKA <span aria-hidden="true">✳</span></span></div>
+  </footer>
+</body>
+</html>
