@@ -13,7 +13,7 @@ Because this is an active testing ground, things here are experimental, evolving
 ## Game Lab
 The repository root contains the [Game Lab](index.html), a landing page for the game projects. Add a card there when a new game is ready to share, linking to its playable page or clearly noting if it must be run locally. The main BimJ website links to the hub at `https://bimj.github.io/Games/`.
 
-The [Jumping-Mushroom](Jumping-Mushroom/) project (Cave Traps) is playable in the browser. Move with the arrow keys or A/D, and jump with Up, W, or Space. Touch controls are also available. Collect three coins to open the door to the next randomly generated level.
+The [Jumping-Mushroom](Jumping-Mushroom/) project, MidnattsHop, is playable in the browser. Move with the arrow keys or A/D, and jump with Up, W, or Space. Touch controls are also available. Collect three coins to open the door to the next randomly generated level. Enemies get faster on later levels; after every five regular levels, survive the boss's rockets for 60 seconds to advance.
 
 The original Python/Pyxel version is preserved in the same directory. To run it, use `python Main.py` from the `Jumping-Mushroom` directory with Pyxel installed.
 

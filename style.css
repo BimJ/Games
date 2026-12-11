@@ -94,7 +94,7 @@ h2 { font-size: clamp(2.8rem, 5vw, 4.2rem); margin-bottom: 0; }
 .platform-one { width: 34%; bottom: 48px; left: 0; }.platform-two { width: 25%; bottom: 92px; left: 40%; }.platform-three { width: 25%; bottom: 58px; right: -2%; }
 .cave-coin { position: absolute; width: 11px; height: 15px; border: 3px solid #ffd78c; border-radius: 50%; box-shadow: 0 0 12px #ffcd7a; }
 .coin-one { left: 47%; bottom: 130px; }.coin-two { right: 22%; bottom: 95px; }
-.cave-character { position: absolute; left: 23%; bottom: 66px; width: 24px; height: 27px; background: #d6b7ef; border: 4px solid #30273e; box-shadow: 0 0 18px #bf9fe36b; }
+.cave-character { position: absolute; left: 23%; bottom: 66px; width: 24px; height: 27px; background: #d6b7ef; box-shadow: 0 0 18px #bf9fe36b; }
 .cave-character span { position: absolute; width: 4px; height: 4px; background: #30273e; top: 5px; right: 2px; }
 .card-content { padding: 25px 26px 23px; }
 .card-meta { display: flex; justify-content: space-between; gap: 10px; color: #9295a3; font-size: 9px; }

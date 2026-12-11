@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171525">
-  <meta name="description" content="Hoppa mellan plattformar, samla mynt och hitta ut ur grottan i Cave Traps.">
-  <title>Cave Traps — BimJ Game Lab</title>
+  <meta name="description" content="Hoppa mellan plattformar, samla mynt och överlev natten i MidnattsHop.">
+  <title>MidnattsHop — BimJ Game Lab</title>
   <link rel="stylesheet" href="style.css">
   <script src="game.js" defer></script>
 </head>
@@ -19,17 +19,17 @@
     <div class="intro">
       <div>
         <p class="eyebrow"><span>02 /</span> PLATTFORM & ÄVENTYR</p>
-        <h1>CAVE TRAPS<span>.</span></h1>
+        <h1>MIDNATTSHOP<span>.</span></h1>
         <p class="intro-text">Ett litet hopp in i det okända.</p>
       </div>
       <div class="level-badge"><span>DIN RESA</span><strong>NIVÅ <span id="level">01</span></strong></div>
     </div>
 
-    <section class="game-frame" aria-label="Cave Traps spelplan">
+    <section class="game-frame" aria-label="MidnattsHop spelplan">
       <div class="game-topbar">
-        <div class="game-brand"><span class="game-dot"></span> CAVE TRAPS <span class="game-brand-muted">/ THE CAVE</span></div>
+        <div class="game-brand"><span class="game-dot"></span> MIDNATTSHOP <span class="game-brand-muted">/ THE CAVE</span></div>
         <div class="stats" aria-live="polite">
-          <div><span>MYNT</span><strong id="coins">0 / 3</strong></div>
+          <div><span id="objective-label">MYNT</span><strong id="coins">0 / 3</strong></div>
           <div><span>POÄNG</span><strong id="score">0000</strong></div>
         </div>
       </div>
@@ -39,18 +39,18 @@
           <div class="overlay-card">
             <p class="eyebrow" id="overlay-kicker">REDO FÖR ETT ÄVENTYR?</p>
             <h2 id="overlay-title">IN I GROTTAN<span>.</span></h2>
-            <p id="overlay-text">Samla alla tre mynt och hitta dörren. Se upp för fällor längs vägen!</p>
+            <p id="overlay-text">Samla tre mynt och hitta dörren. Efter fem nivåer väntar en boss!</p>
             <button type="button" class="start-button" id="start-button">STARTA SPELET <span aria-hidden="true">↗</span></button>
             <p class="overlay-hint">PILTANGENTER / A D FÖR ATT RÖRA DIG · ↑ / W / MELLANSLAG FÖR ATT HOPPA</p>
           </div>
         </div>
       </div>
-      <div class="game-bottom"><span>✳ &nbsp; SAMLA MYNT. HITTA UT. FORTSÄTT UTFORSKA.</span><span id="door-status">DÖRREN ÄR LÅST</span></div>
+      <div class="game-bottom"><span id="game-tip">✳ &nbsp; SAMLA MYNT. HITTA UT. FORTSÄTT UTFORSKA.</span><span id="door-status">DÖRREN ÄR LÅST</span></div>
     </section>
 
     <div class="below-game">
       <p><strong>SÅ SPELAR DU</strong><span>Rör dig med <kbd>←</kbd> <kbd>→</kbd> eller <kbd>A</kbd> <kbd>D</kbd>. Hoppa med <kbd>↑</kbd>, <kbd>W</kbd> eller <kbd>mellanslag</kbd>.</span></p>
-      <p><strong>DITT UPPDRAG</strong><span>Samla tre mynt för att öppna dörren till nästa grotta. Varje försök är en ny bana.</span></p>
+      <p><strong>DITT UPPDRAG</strong><span>Samla tre mynt för att öppna dörren. Efter fem vanliga nivåer väntar en boss: undvik raketerna i 60 sekunder!</span></p>
     </div>
     <div class="touch-controls" aria-label="Pekskärmskontroller">
       <div class="direction-controls">
