@@ -8,6 +8,7 @@
   <title>MIDNATTS-HOPP — BimJ Game Lab</title>
   <link rel="stylesheet" href="style.css">
   <script src="game.js" defer></script>
+  <script src="../fullscreen.js" defer></script>
 </head>
 <body>
   <header class="header">
@@ -27,11 +28,12 @@
 
     <section class="game-frame" aria-label="MIDNATTS-HOPP spelplan">
       <div class="game-topbar">
-        <div class="game-brand"><span class="game-dot"></span> MIDNATTS-HOPP <span class="game-brand-muted">/ THE CAVE</span></div>
+        <div class="game-brand"><span class="game-dot"></span> MIDNATTS-HOPP <span class="game-brand-muted">/ ÄVENTYRET</span></div>
         <div class="stats" aria-live="polite">
           <div><span id="objective-label">MYNT</span><strong id="coins">0 / 3</strong></div>
           <div><span>POÄNG</span><strong id="score">0000</strong></div>
         </div>
+        <button type="button" class="fullscreen-button" data-fullscreen-toggle aria-pressed="false">Helskärm</button>
       </div>
       <div class="stage">
         <canvas id="game" width="640" height="360" aria-label="Spelplan med plattformar, mynt och hinder"></canvas>

@@ -126,7 +126,7 @@ function endRun() {
   clearControls();
   document.getElementById("overlay-kicker").textContent = "ÄVENTYRET ÄR INTE ÖVER";
   document.getElementById("overlay-title").innerHTML = "FÖRSÖK IGEN<span>.</span>";
-  document.getElementById("overlay-text").textContent = `Du nådde nivå ${game.level} och samlade ${game.score} poäng. En ny grotta väntar!`;
+  document.getElementById("overlay-text").textContent = `Du nådde nivå ${game.level} och samlade ${game.score} poäng. Ett nytt äventyr väntar!`;
   startButton.innerHTML = 'SPELA IGEN <span aria-hidden="true">↗</span>';
   overlay.hidden = false;
   startButton.focus();
@@ -376,6 +376,7 @@ function syncKeys() {
   }
 }
 window.addEventListener("keydown", event => {
+  if (event.code === "Space" && event.target instanceof Element && event.target.matches("[data-fullscreen-toggle]")) return;
   const control = keyMap[event.code];
   if (!control) return;
   if (game.state !== "playing") {

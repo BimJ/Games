@@ -15,6 +15,8 @@ The repository root contains the [Game Lab](index.html), a landing page for the 
 
 The [Jumping-Mushroom](Jumping-Mushroom/) project, MIDNATTS-HOPP, is playable in the browser. Move with the arrow keys or A/D, and jump with Up, W, or Space. Touch controls are also available. Collect three coins to open the door to the next randomly generated level. Enemies get faster on later levels; after every five regular levels, survive the boss's rockets for 60 seconds to advance.
 
+Both browser games have a fullscreen button where supported. Use the same button or Escape to exit fullscreen.
+
 The original Python/Pyxel version is preserved in the same directory. To run it, use `python Main.py` from the `Jumping-Mushroom` directory with Pyxel installed.
 
 ## License & Usage

@@ -20,6 +20,7 @@
       <button id="start-btn" class="big-btn">Start</button>
       <div><button id="guide-btn" class="link-btn">📖 Tornguide – se alla torn och deras utveckling</button></div>
       <p class="hint">Placera torn · Uppgradera · Överlev 15 vågor</p>
+      <button type="button" class="small-btn" data-fullscreen-toggle aria-pressed="false">Helskärm</button>
     </div>
 
     <div id="guide" class="guide hidden">
@@ -37,6 +38,7 @@
       <div class="hud-item">🪙 <span id="hud-gold">0</span></div>
       <div class="hud-item">🌊 Våg <span id="hud-wave">0</span>/<span id="hud-max">15</span></div>
       <div class="hud-spacer"></div>
+      <button type="button" class="small-btn" data-fullscreen-toggle aria-pressed="false">Helskärm</button>
       <button id="btn-speed" class="small-btn" title="Spelhastighet">⏩ x1</button>
       <button id="btn-pause" class="small-btn" title="Paus (mellanslag)">⏸ Paus</button>
       <button id="btn-menu" class="small-btn" title="Till startskärmen">☰ Meny</button>
@@ -58,11 +60,12 @@
         <h3 id="race-name"></h3>
         <div id="tower-list" class="tower-list"></div>
 
-        <div id="info" class="info">
-          <p class="muted">Välj ett torn ovan (eller tangent 1–4) och klicka på kartan för att placera det. Klicka på ett placerat torn för att uppgradera.</p>
+        <div class="panel-details">
+          <div id="info" class="info">
+            <p class="muted">Välj ett torn ovan (eller tangent 1–4) och klicka på kartan för att placera det. Klicka på ett placerat torn för att uppgradera.</p>
+          </div>
+          <button id="btn-wave" class="big-btn wave-btn">Starta våg 1</button>
         </div>
-
-        <button id="btn-wave" class="big-btn wave-btn">Starta våg 1</button>
       </aside>
     </div>
   </section>
@@ -70,5 +73,6 @@
   <script src="towers.js"></script>
   <script src="sprites.js"></script>
   <script src="engine.js"></script>
+  <script src="../fullscreen.js"></script>
 </body>
 </html>

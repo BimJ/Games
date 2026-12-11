@@ -356,6 +356,8 @@ canvas.addEventListener('pointerdown', e => {
 });
 
 window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && e.defaultPrevented) return;
+  if (e.target instanceof Element && e.target.matches('[data-fullscreen-toggle]') && (e.key === ' ' || e.key === 'Enter')) return;
   if (!G || document.getElementById('game-screen').classList.contains('hidden')) return;
   if (e.key >= '1' && e.key <= '4') selectPlacement(+e.key - 1);
   else if (e.key === 'Escape') { G.placing = null; G.selected = null; updateInfo(); refreshTowerButtons(); }

@@ -112,11 +112,12 @@ body {
 }
 .small-btn:hover { border-color: var(--accent); }
 
-.play-area { display: flex; gap: 12px; align-items: flex-start; }
+.play-area { display: flex; flex-direction: column; gap: 12px; align-items: center; }
 
 .canvas-wrap {
   position: relative;
-  flex: 1 1 auto;
+  flex: none;
+  width: min(100%, max(280px, calc(160vh - 520px)));
   min-width: 0;
   border: 3px solid #5a4a2e;
   border-radius: 12px;
@@ -124,10 +125,11 @@ body {
   background: #000;
   line-height: 0;
 }
+html:fullscreen #game-screen { max-width: none; }
 #board { width: 100%; height: auto; display: block; touch-action: none; cursor: crosshair; }
 
 .side {
-  flex: 0 0 280px;
+  width: min(100%, max(280px, calc(160vh - 520px)));
   background: var(--panel);
   border: 2px solid var(--line);
   border-radius: 12px;
@@ -135,7 +137,8 @@ body {
 }
 .side h3 { margin: 0 0 10px; text-transform: uppercase; letter-spacing: 1px; font-size: 1rem; }
 
-.tower-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tower-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; }
+.panel-details { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin-top: 12px; }
 
 .tower-btn {
   font: inherit;
@@ -155,7 +158,8 @@ body {
 .tower-btn.poor { opacity: .5; }
 
 .info {
-  margin: 12px 0;
+  flex: 2 1 260px;
+  margin: 0;
   min-height: 150px;
   padding: 10px;
   background: #fff;
@@ -183,7 +187,7 @@ body {
 .info .btns button:disabled { opacity: .45; cursor: not-allowed; }
 .muted { color: var(--muted); margin: 0; }
 
-.wave-btn { width: 100%; padding: 12px 8px; font-size: 1.05rem; }
+.wave-btn { flex: 1 1 150px; padding: 12px 8px; font-size: 1.05rem; }
 
 /* ---------- Overlay (seger/förlust) ---------- */
 .overlay {
@@ -204,12 +208,6 @@ body {
 }
 .overlay-box h2 { margin: 0 0 8px; font-size: 2rem; text-transform: uppercase; }
 .overlay-box p { margin: 0 0 18px; color: var(--muted); }
-
-@media (max-width: 860px) {
-  .play-area { flex-direction: column; }
-  .side { flex: none; width: 100%; }
-  .tower-list { grid-template-columns: repeat(4, 1fr); }
-}
 
 /* ---------- Info, evolution & tornguide ---------- */
 .info { min-height: 0; }
