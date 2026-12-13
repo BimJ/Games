@@ -1,4 +1,6 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinnedModel } from 'three/addons/utils/SkeletonUtils.js';
 
 const canvas = document.getElementById('arena');
 const arenaWrap = document.getElementById('arena-wrap');
@@ -129,6 +131,38 @@ function makeLeatherTexture() {
 const stoneTexture = makeStoneTexture();
 const metalTexture = makeMetalTexture();
 const leatherTexture = makeLeatherTexture();
+const gltfLoader = new GLTFLoader();
+const textureLoader = new THREE.TextureLoader();
+const kenneyAssets = new Map();
+const kaykitAssets = new Map();
+const kaykitAnimationClips = [];
+const orcRawSheets = new Map();
+const orcSheets = new Map();
+let orcSpriteAspect = 1;
+const KENNEY_FILES = {
+  knight: 'character-knight.glb',
+  shield: 'shield-round.glb'
+};
+const KAYKIT_FILES = {
+  skeleton: 'skeleton-warrior.glb',
+  general: 'animations-general.glb',
+  movement: 'animations-movement.glb'
+};
+const ORC_SHEETS = {
+  idle: { file: 'idle.png', frames: 6, fps: 7, loop: true },
+  walk: { file: 'walk.png', frames: 8, fps: 10, loop: true },
+  attack1: { file: 'attack-1.png', frames: 6, fps: 12, loop: false },
+  attack2: { file: 'attack-2.png', frames: 6, fps: 12, loop: false },
+  hurt: { file: 'hurt.png', frames: 4, fps: 12, loop: false },
+  death: { file: 'death.png', frames: 4, fps: 10, loop: false }
+};
+const KAYKIT_ANIMATION_ALIASES = {
+  idle: 'Idle_A',
+  walk: 'Walking_A',
+  'attack-melee-right': 'Use_Item',
+  hit: 'Hit_A',
+  death: 'Death_A'
+};
 
 const materials = {
   ground: new THREE.MeshStandardMaterial({ color: '#aeb399', map: stoneTexture, bumpMap: stoneTexture, bumpScale: 0.075, roughness: 0.96 }),
@@ -275,6 +309,8 @@ const player = {
   root: null,
   body: null,
   swordPivot: null,
+  assetSword: null,
+  animation: null,
   leftLeg: null,
   rightLeg: null,
   leftArm: null,
@@ -315,7 +351,8 @@ const ui = {
   victory: document.getElementById('victory-screen'),
   shopGold: document.getElementById('shop-gold-value'),
   finishedWave: document.getElementById('finished-wave'),
-  shopMessage: document.getElementById('shop-message')
+  shopMessage: document.getElementById('shop-message'),
+  startButton: document.getElementById('start-button')
 };
 
 const raycaster = new THREE.Raycaster();
@@ -332,6 +369,303 @@ const ENEMY_ATTACKS = {
   orc: { duration: 0.52, hitTime: 0.29 },
   slime: { duration: 0.42, hitTime: 0.27 }
 };
+
+function createCharacterAnimator(model, clips, aliases = null) {
+  const mixer = new THREE.AnimationMixer(model);
+  const clipNames = aliases || {
+    idle: 'idle',
+    walk: 'walk',
+    'attack-melee-right': 'attack-melee-right'
+  };
+  const actions = new Map();
+  for (const [name, clipName] of Object.entries(clipNames)) {
+    const clip = clips.find(candidate => candidate.name === clipName);
+    if (clip) actions.set(name, mixer.clipAction(clip));
+  }
+  return { mixer, actions, current: null };
+}
+
+function playCharacterAnimation(animator, name, duration) {
+  const action = animator?.actions.get(name);
+  if (!action) return false;
+  const oneShot = ['attack-melee-right', 'hit', 'death'].includes(name);
+  if (animator.current === name && !oneShot) return true;
+
+  const previous = animator.current ? animator.actions.get(animator.current) : null;
+  if (previous) previous.fadeOut(0.08);
+
+  action.reset();
+  action.enabled = true;
+  action.setEffectiveWeight(1);
+  if (oneShot) {
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = true;
+    if (duration) action.setDuration(duration);
+  } else {
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    action.clampWhenFinished = false;
+    action.setEffectiveTimeScale(1);
+  }
+  action.fadeIn(0.08).play();
+  animator.current = name;
+  return true;
+}
+
+function attachKenneyCharacter(root, assetName, targetHeight, preserve = [], equipment = []) {
+  const source = kenneyAssets.get(assetName);
+  if (!source) return null;
+
+  const model = cloneSkinnedModel(source.scene);
+  model.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(model);
+  const modelHeight = bounds.max.y - bounds.min.y;
+  if (!Number.isFinite(modelHeight) || modelHeight <= 0) {
+    throw new Error(`Invalid model bounds for ${assetName}`);
+  }
+
+  const scale = targetHeight / modelHeight;
+  const wrapper = new THREE.Group();
+  wrapper.rotation.y = Math.PI;
+  wrapper.scale.setScalar(scale);
+  wrapper.position.y = -bounds.min.y * scale;
+  wrapper.add(model);
+  model.traverse(object => {
+    if (object.isMesh) {
+      object.castShadow = true;
+      object.receiveShadow = true;
+    }
+  });
+
+  const attachedEquipment = new Map();
+  for (const item of equipment) {
+    const equipmentAsset = kenneyAssets.get(item.asset);
+    const bone = model.getObjectByName(item.bone);
+    if (!equipmentAsset || !bone) {
+      console.error(`Could not attach Kenney ${item.asset} to ${assetName}.${item.bone}`);
+      continue;
+    }
+    const object = equipmentAsset.scene.clone(true);
+    object.scale.setScalar(item.scale);
+    object.position.set(...item.position);
+    object.rotation.set(...item.rotation);
+    object.traverse(child => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+    bone.add(object);
+    attachedEquipment.set(item.asset, object);
+  }
+
+  for (const child of root.children) {
+    if (!preserve.includes(child)) child.visible = false;
+  }
+  root.add(wrapper);
+  return {
+    model,
+    wrapper,
+    animation: createCharacterAnimator(model, source.animations),
+    equipment: attachedEquipment
+  };
+}
+
+function tryAttachKenneyCharacter(root, assetName, targetHeight, preserve = [], equipment = []) {
+  try {
+    return attachKenneyCharacter(root, assetName, targetHeight, preserve, equipment);
+  } catch (error) {
+    console.error(`Could not set up Kenney character ${assetName}; using the procedural model instead.`, error);
+    return null;
+  }
+}
+
+function tryAttachKayKitSkeleton(root, preserve = []) {
+  try {
+    const source = kaykitAssets.get('skeleton');
+    if (!source) return null;
+
+    const model = cloneSkinnedModel(source.scene);
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    const modelHeight = bounds.max.y - bounds.min.y;
+    if (!Number.isFinite(modelHeight) || modelHeight <= 0) {
+      throw new Error('Invalid KayKit skeleton model bounds.');
+    }
+
+    const animation = createCharacterAnimator(model, kaykitAnimationClips, KAYKIT_ANIMATION_ALIASES);
+    const requiredActions = ['idle', 'walk', 'attack-melee-right', 'hit', 'death'];
+    const missingActions = requiredActions.filter(name => !animation.actions.has(name));
+    if (missingActions.length) {
+      throw new Error(`KayKit skeleton is missing animation clips: ${missingActions.join(', ')}`);
+    }
+
+    const scale = 2.15 / modelHeight;
+    const wrapper = new THREE.Group();
+    wrapper.rotation.y = Math.PI;
+    wrapper.scale.setScalar(scale);
+    wrapper.position.y = -bounds.min.y * scale;
+    wrapper.add(model);
+    model.traverse(object => {
+      if (object.isMesh) {
+        object.castShadow = true;
+        object.receiveShadow = true;
+      }
+    });
+
+    for (const child of root.children) {
+      if (!preserve.includes(child)) child.visible = false;
+    }
+    root.add(wrapper);
+    return { model, wrapper, animation };
+  } catch (error) {
+    console.error('Could not set up KayKit skeleton; using the procedural model instead.', error);
+    return null;
+  }
+}
+
+function prepareOrcSpriteSheets() {
+  const prepared = new Map();
+  let maxWidth = 0;
+  let maxHeight = 0;
+
+  for (const [name, config] of Object.entries(ORC_SHEETS)) {
+    const texture = orcRawSheets.get(name);
+    if (!texture) continue;
+
+    const image = texture.image;
+    if (image.width !== config.frames * 100 || image.height !== 100) {
+      throw new Error(`Unexpected Orc sprite sheet dimensions for ${config.file}.`);
+    }
+
+    const scratch = document.createElement('canvas');
+    scratch.width = 100;
+    scratch.height = 100;
+    const context = scratch.getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('Could not create a canvas for Orc sprite sheets.');
+
+    const frames = [];
+    for (let frame = 0; frame < config.frames; frame++) {
+      context.clearRect(0, 0, scratch.width, scratch.height);
+      context.drawImage(image, frame * 100, 0, 100, 100, 0, 0, 100, 100);
+      const pixels = context.getImageData(0, 0, 100, 100).data;
+      let left = 100;
+      let top = 100;
+      let right = -1;
+      let bottom = -1;
+      for (let y = 0; y < 100; y++) {
+        for (let x = 0; x < 100; x++) {
+          if (pixels[(y * 100 + x) * 4 + 3] <= 8) continue;
+          left = Math.min(left, x);
+          top = Math.min(top, y);
+          right = Math.max(right, x);
+          bottom = Math.max(bottom, y);
+        }
+      }
+      if (right < left || bottom < top) throw new Error(`Empty frame ${frame} in ${config.file}.`);
+      const bounds = { left, top, width: right - left + 1, height: bottom - top + 1 };
+      maxWidth = Math.max(maxWidth, bounds.width);
+      maxHeight = Math.max(maxHeight, bounds.height);
+      frames.push(bounds);
+    }
+    prepared.set(name, { image, frames, config });
+    texture.dispose();
+  }
+
+  if (maxWidth === 0 || maxHeight === 0) return;
+  orcSpriteAspect = maxWidth / maxHeight;
+
+  for (const [name, entry] of prepared) {
+    const canvas = document.createElement('canvas');
+    canvas.width = maxWidth * entry.config.frames;
+    canvas.height = maxHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not create an Orc animation canvas.');
+
+    entry.frames.forEach((bounds, index) => {
+      context.drawImage(
+        entry.image,
+        index * 100 + bounds.left,
+        bounds.top,
+        bounds.width,
+        bounds.height,
+        index * maxWidth + Math.floor((maxWidth - bounds.width) / 2),
+        maxHeight - bounds.height,
+        bounds.width,
+        bounds.height
+      );
+    });
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.repeat.set(1 / entry.config.frames, 1);
+    orcSheets.set(name, { texture, frames: entry.config.frames, fps: entry.config.fps, loop: entry.config.loop });
+  }
+}
+
+function createOrcSpriteAnimator(root, preserve = []) {
+  if (!orcSheets.has('idle') || !orcSheets.has('walk')) return null;
+
+  const textures = new Map(
+    [...orcSheets].map(([name, sheet]) => [name, sheet.texture.clone()])
+  );
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: textures.get('idle'),
+    transparent: true,
+    alphaTest: 0.02,
+    depthWrite: false
+  }));
+  sprite.center.set(0.5, 0);
+  sprite.scale.set(1.9 * orcSpriteAspect, 1.9, 1);
+  root.add(sprite);
+  for (const child of root.children) {
+    if (child !== sprite && !preserve.includes(child)) child.visible = false;
+  }
+  return { sprite, textures, action: 'idle', sheetName: 'idle', elapsed: 0, frame: -1 };
+}
+
+function playOrcSpriteAnimation(animator, action, restart = false) {
+  if (!animator) return false;
+  const sheetName = action === 'attack'
+    ? (Math.random() < 0.5 ? 'attack1' : 'attack2')
+    : action;
+  const sheet = orcSheets.get(sheetName);
+  const texture = animator.textures.get(sheetName);
+  if (!sheet || !texture) return false;
+  if (!restart && animator.action === action) return true;
+
+  animator.action = action;
+  animator.sheetName = sheetName;
+  animator.elapsed = 0;
+  animator.frame = -1;
+  animator.sprite.material.map = texture;
+  texture.offset.x = 0;
+  return true;
+}
+
+function updateOrcSpriteAnimation(animator, dt) {
+  const sheet = orcSheets.get(animator.sheetName);
+  const texture = animator.textures.get(animator.sheetName);
+  if (!sheet || !texture) return;
+
+  animator.elapsed += dt;
+  let frame = Math.floor(animator.elapsed * sheet.fps);
+  frame = sheet.loop ? frame % sheet.frames : Math.min(frame, sheet.frames - 1);
+  if (frame !== animator.frame) {
+    animator.frame = frame;
+    texture.offset.x = frame / sheet.frames;
+  }
+}
+
+function disposeOrcSpriteAnimator(animator) {
+  if (!animator) return;
+  for (const texture of animator.textures.values()) texture.dispose();
+  animator.sprite.material.dispose();
+}
 
 function box(parent, width, height, depth, material, x, y, z, castShadow = true) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
@@ -359,6 +693,38 @@ function cylinder(parent, top, bottom, height, material, x, y, z, sides = 8) {
   mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
+}
+
+function createKnightSword(handBone) {
+  const sword = new THREE.Group();
+  sword.position.set(-0.28, 0.02, 0.1);
+  sword.rotation.z = -Math.PI / 12;
+  sword.scale.setScalar(0.82);
+
+  cylinder(sword, 0.022, 0.022, 0.14, materials.skeletonDark, 0, -0.035, 0, 8);
+  ball(sword, 0.035, materials.gold, 0, -0.12, 0, [1, 1, 0.8]);
+  box(sword, 0.18, 0.035, 0.045, materials.gold, 0, 0.035, 0, false);
+
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(-0.045, 0.055);
+  bladeShape.lineTo(0.045, 0.055);
+  bladeShape.lineTo(0.034, 0.32);
+  bladeShape.lineTo(0, 0.43);
+  bladeShape.lineTo(-0.034, 0.32);
+  bladeShape.closePath();
+  const bladeGeometry = new THREE.ExtrudeGeometry(bladeShape, {
+    depth: 0.04,
+    bevelEnabled: true,
+    bevelSegments: 1,
+    bevelSize: 0.008,
+    bevelThickness: 0.008
+  });
+  const blade = new THREE.Mesh(bladeGeometry, materials.blade);
+  blade.castShadow = true;
+  blade.receiveShadow = true;
+  sword.add(blade);
+  handBone.add(sword);
+  return sword;
 }
 
 function createKnight() {
@@ -789,7 +1155,7 @@ function makeEnemy(name, wave) {
   const radius = name === 'dragon' ? 6.4 : 8.1 + Math.random() * 0.6;
   root.position.set(Math.sin(angle) * radius, 0.08, Math.cos(angle) * radius);
   scene.add(root);
-  return {
+  const enemy = {
     name,
     root,
     baseScale: scale,
@@ -812,8 +1178,21 @@ function makeEnemy(name, wave) {
     attackHitDone: false,
     phase: Math.random() * Math.PI * 2,
     hitTime: 0,
+    hitReactionTime: 0,
     knockback: new THREE.Vector3()
   };
+  if (name === 'skeleton') {
+    const visual = tryAttachKayKitSkeleton(root, [healthFill.sprite]);
+    if (visual) {
+      enemy.animation = visual.animation;
+      playCharacterAnimation(enemy.animation, 'idle');
+    }
+  }
+  if (name === 'orc') {
+    enemy.spriteAnimator = createOrcSpriteAnimator(root, [healthFill.sprite]);
+    if (enemy.spriteAnimator) playOrcSpriteAnimation(enemy.spriteAnimator, 'idle');
+  }
+  return enemy;
 }
 
 function makeKnightAtCenter() {
@@ -828,6 +1207,67 @@ function makeKnightAtCenter() {
   player.rightArm = knight.rightArm;
 }
 
+async function loadGameAssets() {
+  const failures = [];
+  const assets = [
+    ...Object.entries(KENNEY_FILES).map(([key, file]) => ({ group: 'Kenney', folder: 'kenney', key, file })),
+    ...Object.entries(KAYKIT_FILES).map(([key, file]) => ({ group: 'KayKit', folder: 'kaykit', key, file })),
+    ...Object.entries(ORC_SHEETS).map(([key, config]) => ({ group: 'Orc', folder: 'orc', key, file: config.file }))
+  ];
+
+  await Promise.all(assets.map(async asset => {
+    const url = new URL(`./assets/${asset.folder}/${asset.file}`, import.meta.url);
+    try {
+      if (asset.group === 'Orc') {
+        orcRawSheets.set(asset.key, await textureLoader.loadAsync(url.href));
+        return;
+      }
+
+      const gltf = await gltfLoader.loadAsync(url.href);
+      if (asset.group === 'Kenney') {
+        kenneyAssets.set(asset.key, gltf);
+      } else if (asset.key === 'skeleton') {
+        kaykitAssets.set(asset.key, gltf);
+      } else {
+        kaykitAnimationClips.push(...gltf.animations);
+      }
+    } catch (error) {
+      failures.push(`${asset.group} ${asset.key}`);
+      console.error(`Could not load ${asset.group} asset ${url.href}; using the procedural fallback where available.`, error);
+    }
+  }));
+
+  try {
+    prepareOrcSpriteSheets();
+  } catch (error) {
+    failures.push('Orc sprite sheets');
+    console.error('Could not prepare Orc sprite sheets; using the procedural model instead.', error);
+    orcSheets.clear();
+  }
+
+  const knight = tryAttachKenneyCharacter(
+    player.root,
+    'knight',
+    2.2,
+    [],
+    [
+      { asset: 'shield', bone: 'arm-left', scale: 0.72, position: [0.28, 0.02, 0.16], rotation: [0, 0, 0] }
+    ]
+  );
+  if (knight) {
+    player.animation = knight.animation;
+    const rightArm = knight.model.getObjectByName('arm-right');
+    if (rightArm) player.assetSword = createKnightSword(rightArm);
+    else console.error('Kenney knight model is missing the arm-right bone; the procedural sword remains in use.');
+    playCharacterAnimation(player.animation, 'idle');
+  }
+
+  ui.startButton.disabled = false;
+  ui.status.textContent = failures.length
+    ? 'Vissa speltillgångar kunde inte laddas. Procedurmodeller används där det behövs.'
+    : 'Speltillgångar laddade. Arenan väntar på dig.';
+}
+
 function clearEnemies() {
   for (const enemy of state.enemies) {
     removeDragonFireZones(enemy);
@@ -835,7 +1275,10 @@ function clearEnemies() {
     enemy.healthBar.dispose();
   }
   state.enemies.length = 0;
-  for (const effect of state.effects) scene.remove(effect.mesh);
+  for (const effect of state.effects) {
+    scene.remove(effect.mesh);
+    if (effect.death) disposeOrcSpriteAnimator(effect.spriteAnimator);
+  }
   state.effects.length = 0;
 }
 
@@ -875,6 +1318,7 @@ function startRun() {
   player.attackCooldown = 0;
   player.attackHitDone = false;
   player.invulnerable = 0;
+  playCharacterAnimation(player.animation, 'idle');
   player.direction.set(0, 0, -1);
   player.root.position.set(0, 0.08, 0);
   player.root.rotation.y = 0;
@@ -946,18 +1390,53 @@ function makeSlash() {
     blending: THREE.AdditiveBlending
   });
   const shape = new THREE.Shape();
-  shape.moveTo(-0.12, 0.08);
-  shape.quadraticCurveTo(-0.55, 0.62, -0.12, 1.18);
-  shape.lineTo(0.06, 1.04);
-  shape.quadraticCurveTo(-0.34, 0.56, 0.08, 0.14);
+  if (player.assetSword) {
+    shape.moveTo(-0.025, -0.02);
+    shape.quadraticCurveTo(-0.24, 0.2, -0.04, 0.43);
+    shape.lineTo(0.045, 0.37);
+    shape.quadraticCurveTo(-0.12, 0.18, 0.035, 0.015);
+  } else {
+    shape.moveTo(-0.12, 0.08);
+    shape.quadraticCurveTo(-0.55, 0.62, -0.12, 1.18);
+    shape.lineTo(0.06, 1.04);
+    shape.quadraticCurveTo(-0.34, 0.56, 0.08, 0.14);
+  }
   shape.closePath();
   const geometry = new THREE.ShapeGeometry(shape, 16);
-  geometry.rotateX(-Math.PI / 2);
+  if (!player.assetSword) geometry.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.y = 0.08;
+  if (player.assetSword) mesh.position.z = 0.035;
+  else mesh.position.y = 0.08;
   mesh.visible = true;
-  player.swordPivot.add(mesh);
+  (player.assetSword || player.swordPivot).add(mesh);
   state.effects.push({ mesh, velocity: new THREE.Vector3(), life: 0.19, age: 0, slash: true });
+}
+
+function makeEnemyDeathEffect(enemy) {
+  let animation = null;
+  let life = 0;
+  if (enemy.spriteAnimator) {
+    const deathSheet = orcSheets.get('death');
+    if (!deathSheet || !playOrcSpriteAnimation(enemy.spriteAnimator, 'death', true)) return false;
+    life = deathSheet.frames / deathSheet.fps;
+  } else if (enemy.animation && playCharacterAnimation(enemy.animation, 'death', 0.85)) {
+    animation = enemy.animation;
+    life = 0.85;
+  } else {
+    return false;
+  }
+
+  enemy.healthBar.dispose();
+  enemy.root.scale.setScalar(enemy.baseScale);
+  state.effects.push({
+    death: true,
+    mesh: enemy.root,
+    animation,
+    spriteAnimator: enemy.spriteAnimator,
+    age: 0,
+    life
+  });
+  return true;
 }
 
 function makeEnemyHitEffect(enemy) {
@@ -992,6 +1471,7 @@ function attack() {
   player.attackTime = ATTACK_DURATION;
   player.attackCooldown = ATTACK_COOLDOWN;
   player.attackHitDone = false;
+  playCharacterAnimation(player.animation, 'attack-melee-right', ATTACK_DURATION);
 }
 
 function resolveAttack() {
@@ -1007,6 +1487,12 @@ function resolveAttack() {
     if (forward.dot(offset) < 0.12) continue;
     enemy.hp -= player.damage;
     enemy.hitTime = 0.13;
+    enemy.hitReactionTime = enemy.name === 'orc' ? 0.28 : 0.22;
+    if (enemy.spriteAnimator) {
+      playOrcSpriteAnimation(enemy.spriteAnimator, 'hurt', true);
+    } else if (enemy.animation) {
+      playCharacterAnimation(enemy.animation, 'hit', enemy.hitReactionTime);
+    }
     enemy.root.userData.hitScale = 1.12;
     enemy.healthBar.update(enemy.hp / enemy.maxHp);
     makeEnemyHitEffect(enemy);
@@ -1099,6 +1585,9 @@ function updatePlayer(dt) {
   player.swordPivot.rotation.x = wristPitch;
   player.swordPivot.rotation.y = 0;
   player.swordPivot.rotation.z = 0;
+  if (player.animation && player.attackTime <= 0) {
+    playCharacterAnimation(player.animation, walking ? 'walk' : 'idle');
+  }
   player.root.visible = player.invulnerable <= 0 || Math.floor(state.time * 18) % 2 === 0;
 }
 
@@ -1108,6 +1597,7 @@ function easeAttack(progress) {
 }
 
 function updateEnemyAttackPose(enemy, progress) {
+  if (enemy.animation) return;
   if (enemy.name === 'skeleton') {
     let armPitch;
     let wristPitch;
@@ -1411,6 +1901,7 @@ function updateEnemies(dt) {
   for (let i = state.enemies.length - 1; i >= 0; i--) {
     const enemy = state.enemies[i];
     enemy.hitTime = Math.max(0, enemy.hitTime - dt);
+    enemy.hitReactionTime = Math.max(0, enemy.hitReactionTime - dt);
     const hitScale = enemy.root.userData.hitScale || 1;
     enemy.root.scale.setScalar(enemy.baseScale * (1 + (hitScale - 1) * Math.min(1, enemy.hitTime / 0.13)));
     if (enemy.hitTime <= 0) enemy.root.userData.hitScale = 1;
@@ -1428,6 +1919,20 @@ function updateEnemies(dt) {
       enemy.root.rotation.y = Math.atan2(-dx, -dz);
       const walking = distance > 1.18 && enemy.attackTime <= 0;
       const stride = walking ? Math.sin(state.time * 9 + enemy.phase) * 0.48 : 0;
+      if (enemy.animation && enemy.attackTime <= 0 && enemy.hitReactionTime <= 0) {
+        playCharacterAnimation(enemy.animation, walking ? 'walk' : 'idle');
+      }
+      if (enemy.spriteAnimator) {
+        const spriteAction = enemy.hitReactionTime > 0
+          ? 'hurt'
+          : enemy.attackTime > 0
+            ? 'attack'
+            : walking
+              ? 'walk'
+              : 'idle';
+        playOrcSpriteAnimation(enemy.spriteAnimator, spriteAction);
+        updateOrcSpriteAnimation(enemy.spriteAnimator, dt);
+      }
       if (enemy.legs.length === 2) {
         enemy.legs[0].rotation.x = stride;
         enemy.legs[1].rotation.x = -stride;
@@ -1436,9 +1941,11 @@ function updateEnemies(dt) {
         enemy.root.position.x += dx / distance * enemy.speed * dt;
         enemy.root.position.z += dz / distance * enemy.speed * dt;
       } else if (enemy.attackTimer <= 0 && enemy.attackTime <= 0) {
-        enemy.attackTime = ENEMY_ATTACKS[enemy.name].duration;
+        const attack = ENEMY_ATTACKS[enemy.name];
+        enemy.attackTime = attack.duration;
         enemy.attackTimer = 1.15;
         enemy.attackHitDone = false;
+        playCharacterAnimation(enemy.animation, 'attack-melee-right', attack.duration);
       }
       if (enemy.attackTime > 0) {
         const attack = ENEMY_ATTACKS[enemy.name];
@@ -1456,6 +1963,7 @@ function updateEnemies(dt) {
         enemy.attackWeapon.rotation.x = 0;
         enemy.attackWeapon.rotation.z = -0.45;
       }
+      if (enemy.animation) enemy.animation.mixer.update(dt);
     }
     if (enemy.knockback.lengthSq() > 0.01) {
       enemy.root.position.addScaledVector(enemy.knockback, dt);
@@ -1466,8 +1974,10 @@ function updateEnemies(dt) {
       state.gold += enemy.reward;
       makeSparks(enemy.root.position.clone().add(new THREE.Vector3(0, 0.85, 0)), '#f2ce75');
       removeDragonFireZones(enemy);
-      scene.remove(enemy.root);
-      enemy.healthBar.dispose();
+      if (!makeEnemyDeathEffect(enemy)) {
+        scene.remove(enemy.root);
+        enemy.healthBar.dispose();
+      }
       state.enemies.splice(i, 1);
       updateHud();
     }
@@ -1478,6 +1988,18 @@ function updateEnemies(dt) {
 function updateEffects(dt) {
   for (let i = state.effects.length - 1; i >= 0; i--) {
     const effect = state.effects[i];
+    if (effect.death) {
+      effect.age += dt;
+      if (effect.animation) effect.animation.mixer.update(dt);
+      if (effect.spriteAnimator) updateOrcSpriteAnimation(effect.spriteAnimator, dt);
+      if (effect.age >= effect.life) {
+        scene.remove(effect.mesh);
+        disposeOrcSpriteAnimator(effect.spriteAnimator);
+        state.effects.splice(i, 1);
+      }
+      continue;
+    }
+
     effect.age += dt;
     if (effect.slash) {
       effect.mesh.material.opacity = Math.max(0, 0.92 * (1 - effect.age / effect.life));
@@ -1570,9 +2092,12 @@ canvas.addEventListener('pointerdown', event => {
 
 makeKnightAtCenter();
 setScreens('ready');
+ui.startButton.disabled = true;
+ui.status.textContent = 'Laddar figurer och animationer...';
 resize();
 new ResizeObserver(resize).observe(arenaWrap);
 window.addEventListener('resize', resize);
+loadGameAssets();
 
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -1589,6 +2114,7 @@ function frame() {
     player.rightArm.rotation.x = 0;
     player.rightArm.rotation.z = 0;
   }
+  if (player.animation) player.animation.mixer.update(dt);
   updateEffects(dt);
   for (const torch of torchFlames) {
     const flicker = 0.9 + Math.sin(state.time * 12 + torch.phase) * 0.12 + Math.sin(state.time * 19 + torch.phase) * 0.06;

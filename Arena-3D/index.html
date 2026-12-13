@@ -7,6 +7,14 @@
   <meta name="description" content="Försvara arenan mot skelett, orcher och slimes, och besegra draken i den femte och sista vågen.">
   <title>Arena — BimJ Game Lab</title>
   <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
   <script type="module" src="game.js"></script>
   <script src="../fullscreen.js" defer></script>
 </head>
@@ -46,7 +54,7 @@
           <p class="screen-kicker">EN LITEN 3D-PROTOTYP</p>
           <h2>Håll stånd.</h2>
           <p>Skelett, orcher och slimes kommer i vågor. Samla guld, köp uppgraderingar och besegra draken i den femte och sista vågen.</p>
-          <button type="button" class="primary-button" id="start-button">GÅ IN I ARENAN <span>↗</span></button>
+          <button type="button" class="primary-button" id="start-button" disabled>GÅ IN I ARENAN <span>↗</span></button>
         </section>
 
         <section class="screen-card shop-screen" id="shop-screen" hidden>
@@ -89,7 +97,7 @@
       </div>
     </section>
 
-    <p class="prototype-note"><strong>Prototyp:</strong> 3D-modeller, material och effekter skapas direkt i webbläsaren — inga Blender-filer behövs.</p>
+    <p class="prototype-note"><strong>Prototyp:</strong> Kenney-riddaren kombineras med ett animerat KayKit-skelett, pixel-orcher och effekter som skapas direkt i webbläsaren.</p>
   </main>
 
   <footer>SKAPAT FÖR ATT SPELA & UTFORSKA <span>✳</span></footer>
