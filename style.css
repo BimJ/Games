@@ -96,6 +96,11 @@ h2 { font-size: clamp(2.8rem, 5vw, 4.2rem); margin-bottom: 0; }
 .coin-one { left: 47%; bottom: 130px; }.coin-two { right: 22%; bottom: 95px; }
 .cave-character { position: absolute; left: 23%; bottom: 66px; width: 24px; height: 27px; background: #d6b7ef; box-shadow: 0 0 18px #bf9fe36b; }
 .cave-character span { position: absolute; width: 4px; height: 4px; background: #30273e; top: 5px; right: 2px; }
+.arena-card-art { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at center, #526044, #263125 68%, #1b251e); }
+.arena-card-ring { position: absolute; width: 210px; height: 210px; border: 14px solid #8e906b; border-radius: 50%; box-shadow: 0 0 0 9px #3a4838, inset 0 0 25px #0f1711; transform: perspective(240px) rotateX(54deg); }
+.arena-card-knight { position: relative; z-index: 1; display: grid; place-items: center; width: 58px; height: 70px; border: 2px solid #b9c3aa; border-radius: 18px 18px 8px 8px; background: linear-gradient(135deg, #667574, #293a3b); color: #f2d781; font-size: 28px; box-shadow: 0 8px 22px #1119; }
+.arena-card-monster { position: absolute; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; border: 4px solid #d5c7a2; border-radius: 50%; background: #72614b; color: #f4d378; font-size: 9px; }
+.monster-one { top: 31%; left: 28%; }.monster-two { right: 25%; bottom: 31%; background: #65934f; border-color: #9ad36c; }.monster-three { top: 28%; right: 31%; background: #66904a; border-color: #a3d26d; }
 .card-content { padding: 25px 26px 23px; }
 .card-meta { display: flex; justify-content: space-between; gap: 10px; color: #9295a3; font-size: 9px; }
 .live-label { color: var(--accent); }.local-label { color: #c5b0e8; }

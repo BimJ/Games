@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11130f">
+  <meta name="description" content="Försvara arenan mot skelett, orcher och slimes, och besegra draken i den femte och sista vågen.">
+  <title>Arena — BimJ Game Lab</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="game.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="back-link" href="../">← <span>GAME LAB</span></a>
+    <span class="header-label"><span class="status-dot"></span> 3D-PROTOTYP</span>
+  </header>
+
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <p class="eyebrow">ARENAN KALLAR</p>
+        <h1>LAST KNIGHT<span>.</span></h1>
+        <p class="intro-copy">Överlev vågorna. Samla guld. Förbered dig på nästa strid.</p>
+      </div>
+      <div class="controls-hint"><kbd>W A S D</kbd> RÖR DIG <span>·</span> <kbd>MUS</kbd> SIKTA <span>·</span> <kbd>SPACE</kbd> / KLICK SLÅ</div>
+    </div>
+
+    <section class="game-frame" aria-label="Last Knight arena">
+      <div class="hud">
+        <div class="hud-brand"><span class="status-dot"></span> LAST KNIGHT <span class="hud-muted">/ ARENA</span></div>
+        <div class="hud-stats" aria-live="polite">
+          <div><span>VÅG</span><strong id="wave-value">0</strong></div>
+          <div><span>GULD</span><strong class="gold-value">◆ <span id="gold-value">0</span></strong></div>
+          <div class="health-stat"><span>HÄLSA</span><strong id="health-value">100 / 100</strong><div class="health-track"><i id="health-fill"></i></div></div>
+        </div>
+      </div>
+
+      <div class="arena-wrap" id="arena-wrap">
+        <canvas id="arena" aria-label="3D-arena. Rör dig med WASD, sikta med musen och slå med mellanslag eller musklick."></canvas>
+        <div class="arena-vignette" aria-hidden="true"></div>
+        <div class="wave-status" id="wave-status" aria-live="polite">Arenan väntar på dig.</div>
+
+        <section class="screen-card" id="ready-screen">
+          <p class="screen-kicker">EN LITEN 3D-PROTOTYP</p>
+          <h2>Håll stånd.</h2>
+          <p>Skelett, orcher och slimes kommer i vågor. Samla guld, köp uppgraderingar och besegra draken i den femte och sista vågen.</p>
+          <button type="button" class="primary-button" id="start-button">GÅ IN I ARENAN <span>↗</span></button>
+        </section>
+
+        <section class="screen-card shop-screen" id="shop-screen" hidden>
+          <p class="screen-kicker">VÅG <span id="finished-wave">1</span> KLAR</p>
+          <h2>Handla inför nästa våg</h2>
+          <p class="shop-gold">Tillgängligt guld: <strong>◆ <span id="shop-gold-value">0</span></strong></p>
+          <div class="shop-grid">
+            <button type="button" class="shop-item" data-upgrade="heal">
+              <span class="item-icon">✚</span><strong>Läkning</strong><span>Återställ 40 hälsa</span><b>◆ 18</b>
+            </button>
+            <button type="button" class="shop-item" data-upgrade="blade">
+              <span class="item-icon">⚔</span><strong>Vässa svärdet</strong><span>+8 attackskada</span><b>◆ 28</b>
+            </button>
+            <button type="button" class="shop-item" data-upgrade="armor">
+              <span class="item-icon">⬟</span><strong>Starkare rustning</strong><span>+20 maxhälsa</span><b>◆ 32</b>
+            </button>
+          </div>
+          <p class="shop-message" id="shop-message" aria-live="polite">Du kan handla flera gånger om du har råd.</p>
+          <button type="button" class="primary-button" id="next-wave-button">STARTA NÄSTA VÅG <span>↗</span></button>
+        </section>
+
+        <section class="screen-card" id="gameover-screen" hidden>
+          <p class="screen-kicker">ARENAN HAR TYSTNAT</p>
+          <h2>Du föll i våg <span id="final-wave">1</span>.</h2>
+          <p>Samla mer guld och uppgradera dig inför nästa försök.</p>
+          <button type="button" class="primary-button" id="restart-button">FÖRSÖK IGEN <span>↗</span></button>
+        </section>
+
+        <section class="screen-card" id="victory-screen" hidden>
+          <p class="screen-kicker">VÅG 5 KLAR — ARENAN ÄR RÄDDAD</p>
+          <h2>Draken föll.</h2>
+          <p>Du har överlevt alla fem vågor och besegrat arenans sista fiende.</p>
+          <button type="button" class="primary-button" id="victory-button">SPELA IGEN <span>↗</span></button>
+        </section>
+      </div>
+
+      <div class="game-footer">
+        <span id="enemy-count">FIENDER: 0</span>
+        <span>GULD TJÄNAS NÄR DU BESEGRAR MONSTER</span>
+      </div>
+    </section>
+
+    <p class="prototype-note"><strong>Prototyp:</strong> 3D-modeller, material och effekter skapas direkt i webbläsaren — inga Blender-filer behövs.</p>
+  </main>
+
+  <footer>SKAPAT FÖR ATT SPELA & UTFORSKA <span>✳</span></footer>
+</body>
+</html>

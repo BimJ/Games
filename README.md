@@ -15,7 +15,9 @@ The repository root contains the [Game Lab](index.html), a landing page for the 
 
 The [Jumping-Mushroom](Jumping-Mushroom/) project, MIDNATTS-HOPP, is playable in the browser. Move with the arrow keys or A/D, and jump with Up, W, or Space. Touch controls are also available. Collect three coins to open the door to the next randomly generated level. Enemies get faster on later levels; after every five regular levels, survive the boss for 60 seconds to advance. The menu's boss button starts a fresh run at the first boss. Jump through the gap in each rocket volley and hide immediately behind the highlighted wall when the boss charges its eyes.
 
-Both browser games have a fullscreen button where supported. Use the same button or Escape to exit fullscreen.
+The [Arena-3D](Arena-3D/) project, LAST KNIGHT, is a small browser-based 3D arena prototype for desktop. Move with WASD, aim with the mouse, and attack with Space or a mouse click. Defeat skeletons, orcs, and slimes, each with its own attack animation, to earn gold and buy upgrades between waves. Wave 5 is the final battle against a dragon with fire-breath, marked ground-fire, and claw-slam attacks.
+
+Jumping-Mushroom and TD-game have a fullscreen button where supported. Use the same button or Escape to exit fullscreen.
 
 The original Python/Pyxel version is preserved in the same directory. To run it, use `python Main.py` from the `Jumping-Mushroom` directory with Pyxel installed.
 
