@@ -85,17 +85,9 @@ h2 { font-size: clamp(2.8rem, 5vw, 4.2rem); margin-bottom: 0; }
 .visual-tag .status-dot { width: 6px; height: 6px; }
 .visual-index { color: #d5ded2; }
 .td-map { position: absolute; width: 100%; height: 100%; inset: 0; }
-.cave-visual { background: radial-gradient(ellipse at 50% 90%, #463759, #272338 60%, #201e30); }
-.muted-tag { background: #191627c9; color: #d3c8e3; }
-.cave-visual .visual-bottom, .cave-visual .visual-index { color: #d5c9e2; }
-.cave-scene { position: absolute; inset: 0; overflow: hidden; }
-.cave-moon { position: absolute; width: 112px; height: 112px; border-radius: 50%; left: calc(50% - 56px); top: 55px; background: #d2b6ed; box-shadow: 0 0 55px #b19bde70; opacity: .8; }
-.cave-platform { position: absolute; height: 18px; background: #726281; border-top: 5px solid #b39bc1; box-shadow: 0 6px #302b3d; }
-.platform-one { width: 34%; bottom: 48px; left: 0; }.platform-two { width: 25%; bottom: 92px; left: 40%; }.platform-three { width: 25%; bottom: 58px; right: -2%; }
-.cave-coin { position: absolute; width: 11px; height: 15px; border: 3px solid #ffd78c; border-radius: 50%; box-shadow: 0 0 12px #ffcd7a; }
-.coin-one { left: 47%; bottom: 130px; }.coin-two { right: 22%; bottom: 95px; }
-.cave-character { position: absolute; left: 23%; bottom: 66px; width: 24px; height: 27px; background: #d6b7ef; box-shadow: 0 0 18px #bf9fe36b; }
-.cave-character span { position: absolute; width: 4px; height: 4px; background: #30273e; top: 5px; right: 2px; }
+.ninja-visual { background: #1b1422; }
+.ninja-visual::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #0b0d1666, transparent 42%, #0b0d16bd); }
+.ninja-game-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(.72); }
 .arena-card-art { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: radial-gradient(ellipse at center, #526044, #263125 68%, #1b251e); }
 .arena-card-ring { position: absolute; width: 210px; height: 210px; border: 14px solid #8e906b; border-radius: 50%; box-shadow: 0 0 0 9px #3a4838, inset 0 0 25px #0f1711; transform: perspective(240px) rotateX(54deg); }
 .arena-card-knight { position: relative; z-index: 1; display: grid; place-items: center; width: 58px; height: 70px; border: 2px solid #b9c3aa; border-radius: 18px 18px 8px 8px; background: linear-gradient(135deg, #667574, #293a3b); color: #f2d781; font-size: 28px; box-shadow: 0 8px 22px #1119; }

@@ -42,6 +42,7 @@ const musicPaths = {
   boss: "assets/music/boss.mp3",
   laser: "assets/music/boss-laser.mp3"
 };
+const BRINGER_SPELL_FRAME_COUNT = 16;
 const music = new Audio();
 music.loop = true;
 music.volume = 0.18;
@@ -151,10 +152,16 @@ const assetPaths = {
   riftOpen: "assets/rift/open.png",
   riftIdle: "assets/rift/idle.png"
 };
+const bringerSpellAssetPaths = Array.from({ length: BRINGER_SPELL_FRAME_COUNT }, (_, index) =>
+  `assets/bringer-spell/Bringer-of-Death_Spell_${index + 1}.png`);
+const assetEntries = [
+  ...Object.entries(assetPaths),
+  ...bringerSpellAssetPaths.map((path, index) => [`bringerSpell${index + 1}`, path])
+];
 const assets = {};
 let assetsReady = false;
-let pendingAssets = Object.keys(assetPaths).length;
-for (const [name, path] of Object.entries(assetPaths)) {
+let pendingAssets = assetEntries.length;
+for (const [name, path] of assetEntries) {
   const image = new Image();
   assets[name] = image;
   image.onload = () => {
@@ -209,9 +216,22 @@ const BOSS_DURATION = 60 * 60;
 const BOSS_DEATH_FRAMES = 14;
 const BOSS_DEATH_FRAME_TICKS = 8;
 const BOSS_FADE_TICKS = 30;
+const ROCKET_WALL_LANE_HEIGHT = 18;
+const ROCKET_WALL_LANE_COUNT = Math.ceil(HEIGHT / ROCKET_WALL_LANE_HEIGHT);
+const ROCKET_WALL_GAP_LANES = 6;
+const ROCKET_WALL_COUNT = 3;
+const ROCKET_WALL_INTERVAL_TICKS = 72;
+const ROCKET_WALL_SPEED = 1.4;
+const ROCKET_WALL_CANNON_PAUSE = 90;
 const BRINGER_FRAME_TICKS = 6;
 const BRINGER_DEATH_FRAMES = 10;
 const BRINGER_PORTAL_WARNING = 90;
+const BRINGER_MAX_PORTALS = 3;
+const BRINGER_SPELL_FRAME_TICKS = 5;
+const BRINGER_SPELL_RENDER_SCALE = 2;
+const BRINGER_SPELL_ANCHOR_X = 68 * BRINGER_SPELL_RENDER_SCALE;
+const BRINGER_SPELL_ANCHOR_Y = 44 * BRINGER_SPELL_RENDER_SCALE;
+const BRINGER_SCALE = 2.2;
 const LASER_WARNING = 4 * 60;
 const LASER_DURATION = 60;
 const COVER_RISE = 45;
@@ -358,7 +378,7 @@ function generateBossLevel() {
   game.rift = null;
   game.worldWidth = WIDTH;
   game.player = { x: floating[0].x + (floating[0].w - PLAYER_SIZE) / 2, y: floating[0].y - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
-  game.boss = { remaining: BOSS_DURATION, shotTimer: 120, shotAnimation: 0, rockets: [], dialogueShown: false, laser: null, lastGapLane: null, phase: "alive", deathTick: 0, platform: bossPlatform, portal: null };
+  game.boss = { remaining: BOSS_DURATION, shotTimer: 120, shotAnimation: 0, rockets: [], dialogueShown: false, laser: null, wallVolley: null, phase: "alive", deathTick: 0, platform: bossPlatform, portals: [], portalVolleyCount: 0 };
   updateHud();
 }
 
@@ -562,6 +582,41 @@ function updateBossWarning(boss, elapsed) {
   bossWarning.hidden = !message;
 }
 
+function launchRocketWall(boss) {
+  const gapCandidates = new Set();
+  for (const platform of game.platforms.filter(platform =>
+    platform.x + platform.w <= BOSS_FRONT_X)) {
+    const centerLane = Math.floor((platform.y - PLAYER_SIZE / 2) / ROCKET_WALL_LANE_HEIGHT);
+    const preferredGap = centerLane - Math.floor(ROCKET_WALL_GAP_LANES / 2);
+    for (let offset = -1; offset <= 1; offset++) {
+      const gapLane = preferredGap + offset;
+      if (gapLane >= 0 && gapLane + ROCKET_WALL_GAP_LANES <= ROCKET_WALL_LANE_COUNT) {
+        gapCandidates.add(gapLane);
+      }
+    }
+  }
+  const availableGaps = [...gapCandidates].filter(gapLane =>
+    !boss.wallVolley.gapLanes.includes(gapLane));
+  if (!availableGaps.length) throw new Error("No distinct rocket-wall gap is available.");
+  const gapLane = availableGaps[randomInt(0, availableGaps.length - 1)];
+  boss.wallVolley.gapLanes.push(gapLane);
+  const speed = ROCKET_WALL_SPEED * difficulty();
+  for (let lane = 0; lane < ROCKET_WALL_LANE_COUNT; lane++) {
+    if (lane >= gapLane && lane < gapLane + ROCKET_WALL_GAP_LANES) continue;
+    boss.rockets.push({
+      type: "wall",
+      x: BOSS_FRONT_X,
+      y: lane * ROCKET_WALL_LANE_HEIGHT,
+      w: 16,
+      h: 12,
+      vx: -speed,
+      vy: 0
+    });
+  }
+  boss.shotAnimation = 54;
+  playSound("blast");
+}
+
 function updateBoss() {
   const boss = game.boss;
   if (!boss.dialogueShown || game.state !== "playing") return;
@@ -592,7 +647,8 @@ function updateBoss() {
     if (game.world === 2) playSound("defeat");
     boss.rockets = [];
     boss.laser = null;
-    boss.portal = null;
+    boss.wallVolley = null;
+    boss.portals = [];
     bossWarning.hidden = true;
     updateHud();
     return;
@@ -607,31 +663,41 @@ function updateBoss() {
     boss.laser = { ...makeCover(), timer: 0 };
     boss.rockets = boss.rockets.filter(rocket => rocket.type === "orb");
   }
-  if (!boss.laser && (boss.shotTimer === 54 || elapsed % 600 === 546)) {
-    boss.shotAnimation = 54;
-  }
   if (!boss.laser && elapsed % 600 === 0) {
-    playSound("blast");
-    const gapLanes = [...new Set(game.platforms.filter(platform => platform.x + platform.w <= BOSS_FRONT_X).map(platform => Math.floor((platform.y - PLAYER_SIZE / 2) / 18)))];
-    const choices = gapLanes.filter(lane => lane !== boss.lastGapLane);
-    const gapLane = choices[randomInt(0, choices.length - 1)];
-    boss.lastGapLane = gapLane;
-    for (let lane = 0; lane < 20; lane++) {
-      if (Math.abs(lane - gapLane) <= 1) continue;
-      boss.rockets.push({ x: BOSS_FRONT_X, y: lane * 18, w: 16, h: 12, vx: -2.8 * difficulty(), vy: 0 });
+    boss.wallVolley = { remaining: ROCKET_WALL_COUNT, timer: 0, gapLanes: [] };
+  }
+  let wallFired = false;
+  if (boss.wallVolley) {
+    if (boss.wallVolley.timer > 0) boss.wallVolley.timer--;
+    if (boss.wallVolley.timer === 0) {
+      launchRocketWall(boss);
+      wallFired = true;
+      boss.wallVolley.remaining--;
+      if (boss.wallVolley.remaining > 0) {
+        boss.wallVolley.timer = ROCKET_WALL_INTERVAL_TICKS;
+      } else {
+        boss.wallVolley = null;
+        boss.shotTimer = Math.max(boss.shotTimer, ROCKET_WALL_CANNON_PAUSE);
+      }
     }
   }
-  boss.shotTimer--;
-  if (boss.shotTimer <= 0) {
-    playSound("shot");
-    const x = BOSS_FRONT_X;
-    const y = BOSS_IMAGE_Y + 29 * BOSS_SCALE;
-    const dx = game.player.x + game.player.w / 2 - x;
-    const dy = game.player.y + game.player.h / 2 - y;
-    const distance = Math.hypot(dx, dy);
-    const speed = 2.8 * difficulty();
-    boss.rockets.push({ type: "orb", x, y, w: 16, h: 10, vx: dx / distance * speed, vy: dy / distance * speed });
-    boss.shotTimer = Math.max(90, Math.round(180 / difficulty()));
+  if (!boss.laser && !boss.wallVolley && !wallFired &&
+    (boss.shotTimer === 54 || elapsed % 600 === 546)) {
+    boss.shotAnimation = 54;
+  }
+  if (!boss.laser && !boss.wallVolley && !wallFired) {
+    boss.shotTimer--;
+    if (boss.shotTimer <= 0) {
+      playSound("shot");
+      const x = BOSS_FRONT_X;
+      const y = BOSS_IMAGE_Y + 29 * BOSS_SCALE;
+      const dx = game.player.x + game.player.w / 2 - x;
+      const dy = game.player.y + game.player.h / 2 - y;
+      const distance = Math.hypot(dx, dy);
+      const speed = 2.8 * difficulty();
+      boss.rockets.push({ type: "orb", x, y, w: 32, h: 20, vx: dx / distance * speed, vy: dy / distance * speed });
+      boss.shotTimer = Math.max(90, Math.round(180 / difficulty()));
+    }
   }
   const remainingRockets = [];
   for (const rocket of boss.rockets) {
@@ -658,6 +724,38 @@ function updateBoss() {
   updateBossWarning(boss, elapsed);
 }
 
+function createBringerPortals(boss, count) {
+  const player = game.player;
+  const portals = [{
+    x: Math.max(24, Math.min(WIDTH - 24, player.x + player.w / 2)),
+    y: Math.max(BRINGER_SPELL_ANCHOR_Y + 8, player.y - 120),
+    timer: 0,
+    targetsPlayer: true
+  }];
+  const playerCenter = player.x + player.w / 2;
+  const playerPlatform = game.platforms
+    .filter(platform => playerCenter >= platform.x && playerCenter <= platform.x + platform.w &&
+      platform.y >= player.y + player.h)
+    .sort((a, b) => a.y - b.y)[0];
+  const platforms = game.platforms.filter(platform =>
+    platform !== playerPlatform && platform !== boss.platform &&
+    (playerCenter < platform.x || playerCenter > platform.x + platform.w));
+  const usedPlatforms = new Set();
+  while (portals.length < count) {
+    const availablePlatforms = platforms.filter(platform => !usedPlatforms.has(platform));
+    if (!availablePlatforms.length) throw new Error("No other platform is available for a Bringer portal.");
+    const platform = availablePlatforms[randomInt(0, availablePlatforms.length - 1)];
+    usedPlatforms.add(platform);
+    portals.push({
+      x: randomInt(platform.x + 16, platform.x + platform.w - 16),
+      y: Math.max(BRINGER_SPELL_ANCHOR_Y + 8, platform.y - 130),
+      timer: 0,
+      targetsPlayer: false
+    });
+  }
+  return portals;
+}
+
 function updateBringer(boss, elapsed) {
   if (elapsed === 20 * 60) {
     setMusic("laser");
@@ -669,12 +767,8 @@ function updateBringer(boss, elapsed) {
   if (boss.shotTimer === 54) {
     boss.shotAnimation = 54;
     if (elapsed >= 20 * 60) {
-      const player = game.player;
-      boss.portal = {
-        x: Math.max(24, Math.min(WIDTH - 24, player.x + player.w / 2)),
-        y: Math.max(8, player.y - 120),
-        timer: 0
-      };
+      boss.portalVolleyCount = Math.min(BRINGER_MAX_PORTALS, boss.portalVolleyCount + 1);
+      boss.portals = createBringerPortals(boss, boss.portalVolleyCount);
       playSound("warning");
     }
   }
@@ -686,14 +780,16 @@ function updateBringer(boss, elapsed) {
   if (boss.shotTimer <= 0) {
     boss.shotTimer = elapsed < 20 * 60 ? 180 : 210;
   }
-  if (boss.portal) {
-    boss.portal.timer++;
-    if (boss.portal.timer === BRINGER_PORTAL_WARNING) {
-      boss.rockets.push({ type: "smoke", x: boss.portal.x - 24, y: boss.portal.y + 16, w: 48, h: 64, vx: 0, vy: 4 });
-      playSound("blast");
+  let portalAttackStarted = false;
+  for (const portal of boss.portals) {
+    portal.timer++;
+    if (portal.timer === BRINGER_PORTAL_WARNING) {
+      boss.rockets.push({ type: "smoke", x: portal.x - 24, y: portal.y + 16, w: 48, h: 64, vx: 0, vy: 4 });
+      portalAttackStarted = true;
     }
-    if (boss.portal.timer >= BRINGER_PORTAL_WARNING + 50) boss.portal = null;
   }
+  if (portalAttackStarted) playSound("blast");
+  boss.portals = boss.portals.filter(portal => portal.timer < BRINGER_PORTAL_WARNING + 50);
   const active = [];
   for (const smoke of boss.rockets) {
     smoke.x += smoke.vx;
@@ -878,7 +974,9 @@ function drawBoss(boss) {
     if (boss.phase === "dying") {
       ctx.globalAlpha = 1 - Math.max(0, boss.deathTick - BRINGER_DEATH_FRAMES * BOSS_DEATH_FRAME_TICKS) / BOSS_FADE_TICKS;
     }
-    ctx.drawImage(assets.bringer, frame * 140, row * 93, 140, 93, 340, 146, 280, 186);
+    ctx.drawImage(assets.bringer, frame * 140, row * 93, 140, 93,
+      480 - 70 * BRINGER_SCALE, 239 - 46.5 * BRINGER_SCALE,
+      140 * BRINGER_SCALE, 93 * BRINGER_SCALE);
     ctx.restore();
     return;
   }
@@ -1020,11 +1118,14 @@ function draw() {
       ctx.restore();
     }
     if (game.boss.laser) drawLaser(game.boss.laser);
-    if (game.boss.portal) {
-      const portal = game.boss.portal;
-      const frame = Math.floor(portal.timer / 8) % 4;
-      ctx.drawImage(assets.bringer, frame * 140 + 50, 4 * 93 + 32, 36, 23,
-        portal.x - 30, portal.y, 60, 38);
+    for (const portal of game.boss.portals) {
+      const frame = Math.min(BRINGER_SPELL_FRAME_COUNT - 1,
+        Math.floor(portal.timer / BRINGER_SPELL_FRAME_TICKS));
+      ctx.drawImage(assets[`bringerSpell${frame + 1}`],
+        portal.x - BRINGER_SPELL_ANCHOR_X,
+        portal.y - BRINGER_SPELL_ANCHOR_Y,
+        140 * BRINGER_SPELL_RENDER_SCALE,
+        93 * BRINGER_SPELL_RENDER_SCALE);
     }
   }
   const p = game.player;
