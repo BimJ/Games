@@ -258,6 +258,42 @@ function overlaps(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+function overlapsTriangle(rect, triangle) {
+  const rectangle = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+    { x: rect.x, y: rect.y + rect.h }
+  ];
+  const axes = [{ x: 1, y: 0 }, { x: 0, y: 1 }];
+  for (let i = 0; i < triangle.length; i++) {
+    const start = triangle[i];
+    const end = triangle[(i + 1) % triangle.length];
+    axes.push({ x: start.y - end.y, y: end.x - start.x });
+  }
+  return axes.every(axis => {
+    const rectProjection = rectangle.map(point => point.x * axis.x + point.y * axis.y);
+    const triangleProjection = triangle.map(point => point.x * axis.x + point.y * axis.y);
+    return Math.max(...rectProjection) > Math.min(...triangleProjection) &&
+      Math.max(...triangleProjection) > Math.min(...rectProjection);
+  });
+}
+
+function overlapsSmoke(player, smoke) {
+  const triangle = smoke.vy
+    ? [
+      { x: smoke.x + smoke.w / 2, y: smoke.y },
+      { x: smoke.x + smoke.w, y: smoke.y + smoke.h },
+      { x: smoke.x, y: smoke.y + smoke.h }
+    ]
+    : [
+      { x: smoke.x, y: smoke.y + smoke.h / 2 },
+      { x: smoke.x + smoke.w, y: smoke.y },
+      { x: smoke.x + smoke.w, y: smoke.y + smoke.h }
+    ];
+  return overlapsTriangle(player, triangle);
+}
+
 function difficulty() {
   const normalLevels = game.level - Math.floor(game.level / 6) + (game.world - 1) * 5;
   return 1 + 1.7 * (1 - 1 / (1 + (normalLevels - 1) * 0.12));
@@ -794,7 +830,7 @@ function updateBringer(boss, elapsed) {
   for (const smoke of boss.rockets) {
     smoke.x += smoke.vx;
     smoke.y += smoke.vy;
-    if (overlaps(game.player, smoke)) {
+    if (overlapsSmoke(game.player, smoke)) {
       endRun();
       return;
     }
