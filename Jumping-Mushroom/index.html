@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#171525">
-  <meta name="description" content="Hoppa mellan plattformar, samla mynt och överlev natten i MIDNATTS-HOPP.">
-  <title>MIDNATTS-HOPP — BimJ Game Lab</title>
+  <meta name="theme-color" content="#241811">
+  <meta name="description" content="Jump between platforms, collect coins and survive the night in A Ninja’s Fall.">
+  <title>A Ninja’s Fall — BimJ Game Lab</title>
   <link rel="stylesheet" href="style.css">
   <script src="game.js" defer></script>
   <script src="../fullscreen.js" defer></script>
@@ -13,68 +13,82 @@
 <body>
   <header class="header">
     <a class="back-link" href="../">← <span>GAME LAB</span></a>
-    <div class="header-label"><span></span> ETT BIMJ-SPEL</div>
+    <div class="header-label"><span></span> A BIMJ GAME</div>
   </header>
 
   <main class="shell">
     <div class="intro">
       <div>
-        <p class="eyebrow"><span>02 /</span> PLATTFORM & ÄVENTYR</p>
-        <h1>MIDNATTS-HOPP<span>.</span></h1>
-        <p class="intro-text">Ett litet hopp in i det okända.</p>
+        <p class="eyebrow"><span>02 /</span> PLATFORMER & ADVENTURE</p>
+        <h1>A NINJA’S FALL<span>.</span></h1>
+        <p class="intro-text">A little leap into the unknown.</p>
       </div>
     </div>
 
-    <section class="game-frame" aria-label="MIDNATTS-HOPP spelplan">
+    <section class="game-frame" aria-label="A Ninja’s Fall game">
       <div class="game-topbar">
-        <div class="game-brand"><span class="game-dot"></span> MIDNATTS-HOPP <span class="game-brand-muted">/ ÄVENTYRET</span></div>
+        <div class="game-brand"><span class="game-dot"></span> A NINJA’S FALL <span class="game-brand-muted">/ THE ADVENTURE</span></div>
         <div class="stats" aria-live="polite">
-          <div><span id="objective-label">MYNT</span><strong id="coins">0 / 3</strong></div>
-          <div><span>NIVÅ</span><strong id="level">01</strong></div>
-          <div><span>POÄNG</span><strong id="score">0000</strong></div>
+          <div><span id="objective-label">COINS</span><strong id="coins">0 / 3</strong></div>
+          <div><span>LEVEL</span><strong id="level">1-1</strong></div>
+          <div><span>SCORE</span><strong id="score">0000</strong></div>
         </div>
-        <button type="button" class="fullscreen-button" data-fullscreen-toggle aria-pressed="false">Helskärm</button>
+        <button type="button" class="sound-button" id="sound-button" aria-pressed="true">Sound: on</button>
+        <button type="button" class="fullscreen-button" data-fullscreen-toggle aria-pressed="false">Fullscreen</button>
       </div>
       <div class="stage">
         <div class="game-view">
-          <canvas id="game" width="640" height="360" aria-label="Spelplan med plattformar, mynt och hinder"></canvas>
+          <canvas id="game" width="640" height="360" aria-label="Game area with platforms, coins and obstacles"></canvas>
           <div class="boss-dialog" id="boss-dialog" role="dialog" aria-modal="true" aria-labelledby="boss-dialog-text" hidden>
             <button type="button" class="dialog-card" id="dialog-continue">
-              <span class="dialog-speaker">BOSSEN</span>
-              <span id="boss-dialog-text">Du klara dig hela vägen hit, men här tar det stopp!</span>
-              <span class="dialog-hint">TRYCK FÖR ATT FORTSÄTTA ↗</span>
+              <span class="dialog-speaker">BOSS</span>
+              <span id="boss-dialog-text" lang="en">You made it all the way here, but this is where it ends!</span>
+              <span class="dialog-hint" lang="en">PRESS TO CONTINUE ↗</span>
             </button>
           </div>
         </div>
         <div class="overlay" id="overlay">
           <div class="overlay-card">
-            <p class="eyebrow" id="overlay-kicker">REDO FÖR ETT ÄVENTYR?</p>
-            <h2 id="overlay-title">UT OCH HOPPA<span>!</span></h2>
-            <p id="overlay-text">Samla tre mynt och hitta dörren. Efter fem nivåer väntar en boss!</p>
-            <div class="menu-actions">
-              <button type="button" class="start-button" id="start-button">STARTA SPELET <span aria-hidden="true">↗</span></button>
-              <button type="button" class="start-button boss-button" id="boss-button">BOSSBANA <span aria-hidden="true">↗</span></button>
+            <p class="eyebrow" id="overlay-kicker">READY FOR AN ADVENTURE?</p>
+            <h2 id="overlay-title">LET'S JUMP<span>!</span></h2>
+            <p id="overlay-text">Collect three coins and enter the rift. A boss awaits after five levels!</p>
+            <div id="main-menu">
+              <div class="menu-actions">
+                <button type="button" class="start-button" id="start-button" disabled>START GAME <span aria-hidden="true">↗</span></button>
+                <button type="button" class="start-button" id="level-select-button" aria-expanded="false" aria-controls="level-select">LEVEL SELECT <span aria-hidden="true">↗</span></button>
+              </div>
             </div>
-            <p class="overlay-hint">PILTANGENTER / A D FÖR ATT RÖRA DIG · ↑ / W / MELLANSLAG FÖR ATT HOPPA</p>
+            <div id="level-select" role="group" aria-label="Choose a level" hidden>
+              <div class="menu-actions level-select-actions">
+                <button type="button" class="start-button boss-button" id="boss-button" disabled>BOSS 1-6 <span aria-hidden="true">↗</span></button>
+                <button type="button" class="start-button" id="level-two-button" disabled>LEVEL 2-1 <span aria-hidden="true">↗</span></button>
+                <button type="button" class="start-button boss-button" id="boss-two-button" disabled>BOSS 2-6 <span aria-hidden="true">↗</span></button>
+                <button type="button" class="start-button" id="level-back-button">BACK</button>
+              </div>
+            </div>
+            <p id="asset-status" role="status">Loading game graphics …</p>
+            <p class="overlay-hint">ARROW KEYS / A D TO MOVE · ↑ / W / SPACE TO JUMP</p>
           </div>
         </div>
         <div class="boss-warning" id="boss-warning" role="status" hidden></div>
       </div>
-      <div class="game-bottom"><span id="game-tip">✳ &nbsp; SAMLA MYNT. HITTA UT. FORTSÄTT UTFORSKA.</span><span id="door-status">DÖRREN ÄR LÅST</span></div>
+      <div class="game-bottom"><span id="game-tip">✳ &nbsp; COLLECT COINS. FIND THE RIFT. KEEP EXPLORING.</span><span id="rift-status">RIFT CLOSED</span></div>
+      <p class="sound-status" id="sound-status" role="status" hidden></p>
+      <p class="sound-status" id="music-status" role="status" hidden></p>
     </section>
 
     <div class="below-game">
-      <p><strong>SÅ SPELAR DU</strong><span>Rör dig med <kbd>←</kbd> <kbd>→</kbd> eller <kbd>A</kbd> <kbd>D</kbd>. Hoppa med <kbd>↑</kbd>, <kbd>W</kbd> eller <kbd>mellanslag</kbd>.</span></p>
-      <p><strong>DITT UPPDRAG</strong><span>Samla tre mynt för att öppna dörren. På bossbanan: hoppa genom raketluckan och göm dig bakom väggen när ögonen laddar!</span></p>
+      <p><strong>HOW TO PLAY</strong><span>Move with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>. Jump with <kbd>↑</kbd>, <kbd>W</kbd> or <kbd>Space</kbd>.</span></p>
+      <p><strong>YOUR MISSION</strong><span>Collect coins and find rifts. Survive the first boss, climb five more levels, then dodge the Bringer of Death's smoke and portals!</span></p>
     </div>
-    <div class="touch-controls" aria-label="Pekskärmskontroller">
+    <div class="touch-controls" aria-label="Touch controls">
       <div class="direction-controls">
-        <button type="button" data-control="left" aria-label="Gå åt vänster">←</button>
-        <button type="button" data-control="right" aria-label="Gå åt höger">→</button>
+        <button type="button" data-control="left" aria-label="Move left">←</button>
+        <button type="button" data-control="right" aria-label="Move right">→</button>
       </div>
-      <button type="button" class="jump-control" data-control="jump" aria-label="Hoppa">HOPPA ↑</button>
+      <button type="button" class="jump-control" data-control="jump" aria-label="Jump">JUMP ↑</button>
     </div>
   </main>
-  <footer>SKAPAT FÖR ATT SPELA & UTFORSKA <span>✳</span></footer>
+  <footer>MADE FOR PLAYING & EXPLORING <span>✳</span></footer>
 </body>
 </html>

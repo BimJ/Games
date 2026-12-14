@@ -4,30 +4,223 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const overlay = document.getElementById("overlay");
 const startButton = document.getElementById("start-button");
+const mainMenu = document.getElementById("main-menu");
+const levelSelect = document.getElementById("level-select");
+const levelSelectButton = document.getElementById("level-select-button");
+const levelBackButton = document.getElementById("level-back-button");
 const bossButton = document.getElementById("boss-button");
+const levelTwoButton = document.getElementById("level-two-button");
+const bossTwoButton = document.getElementById("boss-two-button");
 const bossDialog = document.getElementById("boss-dialog");
 const dialogContinue = document.getElementById("dialog-continue");
 const bossWarning = document.getElementById("boss-warning");
 const coinsLabel = document.getElementById("coins");
 const scoreLabel = document.getElementById("score");
 const levelLabel = document.getElementById("level");
-const doorLabel = document.getElementById("door-status");
+const riftLabel = document.getElementById("rift-status");
+const assetStatus = document.getElementById("asset-status");
+const soundButton = document.getElementById("sound-button");
+const soundStatus = document.getElementById("sound-status");
+const musicStatus = document.getElementById("music-status");
+const soundPaths = {
+  click: "assets/sfx/ui-click-soft-01.wav",
+  jump: "assets/sfx/double-jump-04.wav",
+  coin: "assets/sfx/coin-classic-01.wav",
+  unlock: "assets/sfx/buff-aura-07.wav",
+  defeat: "assets/sfx/debuff-curse-08.wav",
+  dialogue: "assets/sfx/comms-incoming-10.wav",
+  shot: "assets/sfx/arcane-bolt-13.wav",
+  blast: "assets/sfx/blaster-plasma-04.wav",
+  warning: "assets/sfx/alarm-warning-05.wav",
+  exit: "assets/sfx/chest-open-05.wav"
+};
+const activeSounds = new Set();
+let soundEnabled = true;
+const musicPaths = {
+  menu: "assets/music/title.mp3",
+  level: "assets/music/level.mp3",
+  boss: "assets/music/boss.mp3",
+  laser: "assets/music/boss-laser.mp3"
+};
+const music = new Audio();
+music.loop = true;
+music.volume = 0.18;
+let currentMusic = null;
+let musicAttempt = 0;
+let musicNeedsGesture = false;
+
+function playMusic() {
+  if (!soundEnabled || !currentMusic) return;
+  const attempt = ++musicAttempt;
+  music.play().then(() => {
+    if (attempt !== musicAttempt) return;
+    musicNeedsGesture = false;
+    musicStatus.hidden = true;
+  }).catch(error => {
+    if (attempt !== musicAttempt || !soundEnabled) return;
+    if (error.name === "NotAllowedError") {
+      musicNeedsGesture = true;
+      musicStatus.textContent = "Click or press a key to enable music.";
+    } else {
+      musicNeedsGesture = false;
+      console.error("Could not play game music:", musicPaths[currentMusic], error);
+      musicStatus.textContent = "Music could not be played. Check your browser's audio settings or reload the page.";
+    }
+    musicStatus.hidden = false;
+  });
+}
+
+function setMusic(name) {
+  if (currentMusic === name) return;
+  musicAttempt++;
+  music.pause();
+  currentMusic = name;
+  musicNeedsGesture = false;
+  musicStatus.hidden = true;
+  music.src = musicPaths[name];
+  playMusic();
+}
+
+function retryMusicAfterGesture() {
+  if (musicNeedsGesture && soundEnabled) {
+    musicNeedsGesture = false;
+    playMusic();
+  }
+}
+document.addEventListener("pointerdown", retryMusicAfterGesture);
+document.addEventListener("keydown", retryMusicAfterGesture);
+
+function playSound(name) {
+  if (!soundEnabled) return;
+  const sound = new Audio(soundPaths[name]);
+  sound.volume = 0.3;
+  activeSounds.add(sound);
+  let reported = false;
+  function reportError(error) {
+    if (reported || !activeSounds.has(sound)) return;
+    reported = true;
+    activeSounds.delete(sound);
+    console.error("Could not play game sound:", soundPaths[name], error);
+    soundStatus.textContent = "Sound could not be played. Check your browser's audio settings or reload the page.";
+    soundStatus.hidden = false;
+  }
+  sound.addEventListener("ended", () => activeSounds.delete(sound));
+  sound.addEventListener("error", () => reportError(sound.error));
+  sound.play().catch(error => {
+    if (error.name === "AbortError" && !activeSounds.has(sound)) return;
+    reportError(error);
+  });
+}
+
+soundButton.addEventListener("click", () => {
+  soundEnabled = !soundEnabled;
+  soundButton.textContent = soundEnabled ? "Sound: on" : "Sound: off";
+  soundButton.setAttribute("aria-pressed", String(soundEnabled));
+  soundStatus.hidden = true;
+  if (soundEnabled) {
+    playSound("click");
+    playMusic();
+  } else {
+    musicAttempt++;
+    music.pause();
+    musicNeedsGesture = false;
+    musicStatus.hidden = true;
+    for (const sound of activeSounds) sound.pause();
+    activeSounds.clear();
+  }
+});
+const assetPaths = {
+  ninja: "assets/ninja.png",
+  golem: "assets/golem.png",
+  bringer: "assets/bringer-of-death.png",
+  projectile: "assets/golem-projectile.png",
+  laser: "assets/golem-laser.png",
+  tiles: "assets/swamp-tiles.png",
+  background2: "assets/swamp-background-2.png",
+  background3: "assets/swamp-background-3.png",
+  background4: "assets/swamp-background-4.png",
+  background5: "assets/swamp-background-5.png",
+  coin: "assets/swamp-coin.png",
+  stone1: "assets/swamp-stone-1.png",
+  stone2: "assets/swamp-stone-2.png",
+  grass: "assets/swamp-grass.png",
+  mimic: "assets/monster-mimic-walk.png",
+  bat: "assets/monster-bat-fly.png",
+  rat: "assets/monster-rat-run.png",
+  slime: "assets/monster-slime-walk.png",
+  riftOpen: "assets/rift/open.png",
+  riftIdle: "assets/rift/idle.png"
+};
+const assets = {};
+let assetsReady = false;
+let pendingAssets = Object.keys(assetPaths).length;
+for (const [name, path] of Object.entries(assetPaths)) {
+  const image = new Image();
+  assets[name] = image;
+  image.onload = () => {
+    pendingAssets--;
+    if (pendingAssets === 0) {
+      assetsReady = true;
+      startButton.disabled = false;
+      bossButton.disabled = false;
+      levelTwoButton.disabled = false;
+      bossTwoButton.disabled = false;
+      assetStatus.hidden = true;
+    }
+  };
+  image.onerror = () => {
+    assetStatus.textContent = "Game graphics could not be loaded. Reload the page and try again.";
+    console.error("Could not load game asset:", path);
+  };
+  image.src = path;
+}
+const animations = {
+  idle: { row: 0, frames: 6, speed: 9, loop: true },
+  startRun: { row: 1, frames: 2, speed: 4, loop: false },
+  run: { row: 2, frames: 6, speed: 5, loop: true },
+  jump: { row: 3, frames: 3, speed: 5, loop: false },
+  apex: { row: 4, frames: 2, speed: 2, loop: false },
+  fall: { row: 5, frames: 3, speed: 6, loop: true }
+};
+const hazardAnimations = {
+  enemy: { asset: "mimic", frameWidth: 146, frames: 6, speed: 120, x: 54, y: 48, w: 49, h: 36 },
+  bat: { asset: "bat", frameWidth: 87, frames: 11, speed: 100, x: 13, y: 15, w: 69, h: 57 },
+  ball: { asset: "rat", frameWidth: 70, frames: 8, speed: 100, x: 2, y: 24, w: 61, h: 22 },
+  spike: { asset: "slime", frameWidth: 156, frames: 6, speed: 140, x: 53, y: 67, w: 41, h: 21 }
+};
 const controls = { left: false, right: false, jump: false };
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
-const SPEED = 2.8;
-const BOSS_PLAYER_MAX_X = 555;
-const GRAVITY = 0.38;
-const JUMP = -8;
-const PLAYER_SIZE = 18;
+const SPEED = 4;
+const GRAVITY = 0.45;
+const JUMP = -10;
+const PLAYER_SIZE = 36;
+const PLATFORM_TILE_SIZE = 32;
+const RIFT_FRAME_TICKS = 5;
+const RIFT_OPEN_FRAMES = 14;
+const RIFT_IDLE_FRAMES = 24;
+const BOSS_X = 550;
+const BOSS_SCALE = 8 / 3;
+const BOSS_IMAGE_Y = 322 - 68 * BOSS_SCALE;
+const BOSS_FRONT_X = BOSS_X - 23 * BOSS_SCALE;
+const BOSS_PLAYER_MAX_X = BOSS_FRONT_X - PLAYER_SIZE;
 const STEP = 1000 / 60;
 const BOSS_DURATION = 60 * 60;
+const BOSS_DEATH_FRAMES = 14;
+const BOSS_DEATH_FRAME_TICKS = 8;
+const BOSS_FADE_TICKS = 30;
+const BRINGER_FRAME_TICKS = 6;
+const BRINGER_DEATH_FRAMES = 10;
+const BRINGER_PORTAL_WARNING = 90;
 const LASER_WARNING = 4 * 60;
 const LASER_DURATION = 60;
 const COVER_RISE = 45;
 const LASER_STARTS = [40 * 60, 46 * 60, 52 * 60];
-const LASER_EYES = [{ x: 600, y: 272 }, { x: 616, y: 272 }];
-const game = { state: "start", score: 0, level: 1, coins: 0, camera: 0, platforms: [], items: [], hazards: [], door: null, player: null, boss: null };
+const LASER_EYES = [
+  { x: BOSS_X - 3 * BOSS_SCALE, y: BOSS_IMAGE_Y + 35 * BOSS_SCALE },
+  { x: BOSS_X + 3 * BOSS_SCALE, y: BOSS_IMAGE_Y + 35 * BOSS_SCALE }
+];
+const game = { state: "start", score: 0, world: 1, level: 1, coins: 0, camera: 0, cameraY: 0, platforms: [], items: [], hazards: [], rift: null, player: null, boss: null };
 
 function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -46,8 +239,16 @@ function overlaps(a, b) {
 }
 
 function difficulty() {
-  const normalLevels = game.level - Math.floor(game.level / 6);
+  const normalLevels = game.level - Math.floor(game.level / 6) + (game.world - 1) * 5;
   return 1 + 1.7 * (1 - 1 / (1 + (normalLevels - 1) * 0.12));
+}
+
+function makeHazard(p, type) {
+  const speed = type === "spike" ? 0 : type === "ball" ? 1.1 : type === "bat" ? 1 : 0.65;
+  const min = type === "bat" ? p.x - 2 * PLATFORM_TILE_SIZE : p.x + (type === "spike" ? 0 : 4);
+  const max = type === "bat" ? p.x + p.w - 32 + 2 * PLATFORM_TILE_SIZE : p.x + p.w - 32 - (type === "spike" ? 0 : 4);
+  const x = type === "spike" ? (randomInt(0, 1) ? min : max) : p.x + (p.w - 32) / 2;
+  return { type, platform: p, x, y: p.y - (type === "bat" ? 86 : 32), w: 32, h: 32, min, max, vx: speed * difficulty() };
 }
 
 function generateLevel() {
@@ -56,54 +257,117 @@ function generateLevel() {
   bossWarning.hidden = true;
   game.coins = 0;
   game.camera = 0;
-  if (game.level % 6 === 0) {
+  game.cameraY = 0;
+  game.worldHeight = HEIGHT;
+  game.rift = null;
+  if (game.world === 2 && game.level !== 6) {
+    generateClimbingLevel();
+    return;
+  }
+  if (game.level === 6) {
     generateBossLevel();
     return;
   }
-  const platforms = [{ x: 0, y: 292, w: 145, h: 14 }];
-  for (let i = 0; i < 10; i++) {
-    const previous = platforms[platforms.length - 1];
-    const y = Math.max(205, Math.min(292, previous.y + (Math.random() < 0.5 ? -1 : 1) * randomInt(18, 30)));
-    platforms.push({ x: previous.x + previous.w + randomInt(35, 48), y, w: randomInt(90, 120), h: 14 });
+  const choiceIndices = shuffle(Array.from({ length: 10 }, (_, index) => index + 1));
+  const hazardTypes = ["enemy", "bat", ...Array.from({ length: 4 }, () =>
+    ["enemy", "spike", "ball", "bat"][randomInt(0, 3)])];
+  const platformHazards = new Map(choiceIndices.slice(4).map((index, i) => [index, hazardTypes[i]]));
+  // Two adjacent edge slimes can make the jump between them impossible.
+  for (let i = 2; i <= 10; i++) {
+    if (platformHazards.get(i) === "spike" && platformHazards.get(i - 1) === "spike") {
+      platformHazards.set(i, "bat");
+    }
   }
-  const choices = shuffle(platforms.slice(1));
+  const platforms = [{ x: 0, y: 292, w: 290, h: 28 }];
+  for (let i = 1; i <= 10; i++) {
+    const previous = platforms[platforms.length - 1];
+    const y = Math.max(205, Math.min(292, previous.y + (Math.random() < 0.5 ? -1 : 1) * randomInt(12, 45)));
+    const type = platformHazards.get(i);
+    const minTiles = type === "enemy" || type === "ball" ? 4 : type === "spike" ? 3 : 2;
+    const nearSlime = type === "spike" || platformHazards.get(i - 1) === "spike";
+    platforms.push({
+      x: previous.x + previous.w + randomInt(nearSlime ? 40 : 30, nearSlime ? 60 : 100),
+      y,
+      w: randomInt(minTiles, 7) * PLATFORM_TILE_SIZE,
+      h: 28
+    });
+  }
+  const choices = choiceIndices.map(index => platforms[index]);
   const coinPlatforms = choices.slice(0, 3);
-  const doorPlatform = choices[3];
   game.platforms = platforms;
-  game.items = coinPlatforms.map(p => ({ x: p.x + p.w / 2 - 7, y: p.y - 28, w: 14, h: 18, collected: false }));
-  game.door = { x: doorPlatform.x + doorPlatform.w / 2 - 12, y: doorPlatform.y - 35, w: 24, h: 35 };
+  game.items = coinPlatforms.map(p => ({ x: p.x + p.w / 2 - 14, y: p.y - 56, w: 28, h: 36, collected: false }));
   game.hazards = choices.slice(4).map((p, index) => {
-    const type = index === 0 ? "enemy" : index === 1 ? "bat" : ["enemy", "spike", "ball", "bat"][randomInt(0, 3)];
-    const speed = type === "spike" ? 0 : type === "ball" ? 1.1 : type === "bat" ? 1 : 0.65;
-    return { type, x: p.x + 20, y: p.y - (type === "bat" ? 43 : 16), w: 16, h: 16, min: p.x + 2, max: p.x + p.w - 18, vx: speed * difficulty() };
+    const type = platformHazards.get(choiceIndices[index + 4]);
+    return makeHazard(p, type);
   });
   game.worldWidth = platforms[platforms.length - 1].x + platforms[platforms.length - 1].w;
-  game.player = { x: 30, y: 292 - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1 };
+  game.player = { x: 30, y: 292 - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
+  updateHud();
+}
+
+function generateClimbingLevel() {
+  game.worldWidth = WIDTH;
+  game.worldHeight = 1200;
+  const platforms = [{ x: 16, y: game.worldHeight - 68, w: 160, h: 16 }];
+  const lanes = [16, 222, 428];
+  for (let i = 1; i <= 11; i++) {
+    const lane = i % 4 <= 2 ? i % 4 : 1;
+    platforms.push({
+      x: lanes[lane] + randomInt(0, 10),
+      y: platforms[i - 1].y - randomInt(72, 80),
+      w: randomInt(4, 5) * PLATFORM_TILE_SIZE,
+      h: 16
+    });
+  }
+  if (Math.random() < 0.5) {
+    for (const platform of platforms) platform.x = WIDTH - platform.x - platform.w;
+  }
+  game.platforms = platforms;
+  game.items = [3, 7, 10].map(index => {
+    const p = platforms[index];
+    return { x: p.x + p.w / 2 - 14, y: p.y - 56, w: 28, h: 36, collected: false };
+  });
+  game.hazards = [2, 5, 8, 11].map(index => {
+    const type = ["enemy", "ball", "bat"][randomInt(0, 2)];
+    return makeHazard(platforms[index], type);
+  });
+  game.player = { x: platforms[0].x + 14, y: platforms[0].y - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
+  game.cameraY = game.worldHeight - HEIGHT;
   updateHud();
 }
 
 function generateBossLevel() {
-  game.platforms = [
-    { x: 0, y: 330, w: 165, h: 30 },
-    { x: 200, y: 330, w: 145, h: 30 },
-    { x: 380, y: 330, w: 180, h: 30 },
-    { x: 580, y: 330, w: 60, h: 30 },
-    { x: 38, y: 268, w: 125, h: 14 },
-    { x: 191, y: 228, w: 120, h: 14 },
-    { x: 330, y: 270, w: 115, h: 14 },
-    { x: 457, y: 220, w: 100, h: 14 }
-  ];
+  const floating = [];
+  let x = randomInt(0, 4);
+  for (let i = 0; i < 4; i++) {
+    const width = randomInt(64, 68);
+    const y = i % 2 === 0 ? randomInt(232, 250) : randomInt(214, 232);
+    floating.push({ x, y, w: width, h: 16 });
+    x += width + randomInt(45, 55);
+  }
+  const ground = floating.slice(0, 3).map(platform => ({
+    x: platform.x,
+    y: 330,
+    w: 64,
+    h: 60
+  }));
+  const bossPlatform = { x: WIDTH - 148, y: 330, w: 148, h: 60 };
+  game.platforms = [...ground, bossPlatform, ...floating];
   game.items = [];
   game.hazards = [];
-  game.door = null;
+  game.rift = null;
   game.worldWidth = WIDTH;
-  game.player = { x: 55, y: 268 - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1 };
-  game.boss = { remaining: BOSS_DURATION, shotTimer: 120, rockets: [], dialogueShown: false, laser: null, lastGapLane: null };
+  game.player = { x: floating[0].x + (floating[0].w - PLAYER_SIZE) / 2, y: floating[0].y - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
+  game.boss = { remaining: BOSS_DURATION, shotTimer: 120, shotAnimation: 0, rockets: [], dialogueShown: false, laser: null, lastGapLane: null, phase: "alive", deathTick: 0, platform: bossPlatform, portal: null };
   updateHud();
 }
 
+function levelName() {
+  return `${game.world}-${game.level}`;
+}
+
 function updateHud() {
-  document.getElementById("objective-label").textContent = game.boss ? "TID KVAR" : "MYNT";
+  document.getElementById("objective-label").textContent = game.boss ? "TIME LEFT" : "COINS";
   if (game.boss) {
     const seconds = Math.ceil(game.boss.remaining / 60);
     coinsLabel.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -111,9 +375,54 @@ function updateHud() {
     coinsLabel.textContent = `${game.coins} / 3`;
   }
   scoreLabel.textContent = String(game.score).padStart(4, "0");
-  levelLabel.textContent = String(game.level).padStart(2, "0");
-  document.getElementById("game-tip").textContent = game.boss ? "✳  HOPPA MELLAN PLATTFORMARNA OCH UNDVIK RAKETERNA." : "✳  SAMLA MYNT. HITTA UT. FORTSÄTT UTFORSKA.";
-  doorLabel.textContent = game.boss ? "BOSSBANA — ÖVERLEV I 60 SEKUNDER" : game.coins === 3 ? "DÖRREN ÄR ÖPPEN" : "DÖRREN ÄR LÅST";
+  levelLabel.textContent = levelName();
+  document.getElementById("game-tip").textContent = game.boss ?
+    game.boss.phase === "alive" ? (game.world === 2 ? "✳  DODGE THE SMOKE AND WATCH FOR PORTALS." : "✳  JUMP BETWEEN PLATFORMS AND DODGE ROCKETS.") : (game.world === 2 ? "✳  THE BOSS IS DEFEATED." : "✳  THE BOSS IS DEFEATED. FIND THE RIFT.") :
+    game.world === 2 ? "✳  CLIMB UP, COLLECT COINS AND FIND THE RIFT." : "✳  COLLECT COINS. FIND THE RIFT. KEEP EXPLORING.";
+  updateRiftStatus();
+}
+
+function updateRiftStatus() {
+  let status = "RIFT CLOSED";
+  if (game.rift) {
+    const opening = game.rift.tick < RIFT_OPEN_FRAMES * RIFT_FRAME_TICKS;
+    const horizontal = game.rift.x + game.rift.w / 2 - (game.player.x + game.player.w / 2);
+    let direction = horizontal < 0 ? "←" : "→";
+    if (game.world === 2) {
+      const vertical = game.rift.y + game.rift.h - (game.player.y + game.player.h);
+      const arrows = [];
+      if (Math.abs(vertical) > 24) arrows.push(vertical < 0 ? "↑" : "↓");
+      if (Math.abs(horizontal) > 24) arrows.push(direction);
+      if (arrows.length) direction = arrows.join(" ");
+    }
+    status = `RIFT ${opening ? "OPENING" : "OPEN"} ${direction}`;
+  } else if (game.boss) {
+    status = game.boss.phase === "alive" ? "BOSS LEVEL — SURVIVE FOR 60 SECONDS" : "BOSS DEFEATED";
+  }
+  if (riftLabel.textContent !== status) riftLabel.textContent = status;
+}
+
+function openRift(player) {
+  const center = player.x + player.w / 2;
+  const distance = platform => Math.max(platform.x - center, 0, center - (platform.x + platform.w)) +
+    (game.world === 2 ? Math.abs(platform.y - (player.y + player.h)) : 0);
+  const currentIndex = game.platforms.reduce((best, platform, index) =>
+    distance(platform) < distance(game.platforms[best]) ? index : best, 0);
+  const candidates = game.platforms.filter((platform, index) =>
+    index !== currentIndex && Math.abs(index - currentIndex) <= 2 &&
+    !game.hazards.some(hazard => hazard.platform === platform && hazard.vx === 0));
+  if (!candidates.length) throw new Error("No suitable platform for the rift.");
+  const higher = game.world === 2 ? candidates.filter(platform => platform.y < game.platforms[currentIndex].y) : [];
+  const available = higher.length ? higher : candidates;
+  const camera = Math.max(0, Math.min(game.worldWidth - WIDTH, player.x - WIDTH * 0.35));
+  const visible = available.filter(platform => {
+    const center = platform.x + platform.w / 2;
+    return center - 48 >= camera && center + 48 <= camera + WIDTH &&
+      (game.world !== 2 || (platform.y - 84 >= game.cameraY && platform.y <= game.cameraY + HEIGHT));
+  });
+  const choices = visible.length ? visible : available;
+  const platform = choices[randomInt(0, choices.length - 1)];
+  game.rift = { x: platform.x + platform.w / 2 - 18, y: platform.y - 64, w: 36, h: 64, tick: 0, scale: 1 };
 }
 
 function clearControls() {
@@ -124,35 +433,69 @@ function clearControls() {
   document.querySelectorAll("[data-control]").forEach(button => button.classList.remove("pressed"));
 }
 
-function startRun(level = 1) {
+function startRun(level = 1, world = 1) {
+  if (!assetsReady) return;
+  playSound("click");
   clearControls();
   game.score = 0;
+  game.world = world;
   game.level = level;
   generateLevel();
   game.state = "playing";
   overlay.hidden = true;
+  mainMenu.hidden = false;
+  levelSelect.hidden = true;
+  levelSelectButton.setAttribute("aria-expanded", "false");
+  setMusic(game.boss ? "boss" : "level");
 }
 
 function endRun() {
+  playSound("defeat");
   game.state = "over";
+  setMusic("menu");
   clearControls();
   bossWarning.hidden = true;
-  document.getElementById("overlay-kicker").textContent = "ÄVENTYRET ÄR INTE ÖVER";
-  document.getElementById("overlay-title").innerHTML = "FÖRSÖK IGEN<span>.</span>";
-  document.getElementById("overlay-text").textContent = `Du nådde nivå ${game.level} och samlade ${game.score} poäng. Ett nytt äventyr väntar!`;
-  startButton.innerHTML = 'SPELA IGEN <span aria-hidden="true">↗</span>';
+  document.getElementById("overlay-kicker").textContent = "THE ADVENTURE ISN'T OVER";
+  document.getElementById("overlay-title").innerHTML = "TRY AGAIN<span>.</span>";
+  document.getElementById("overlay-text").textContent = `You reached level ${levelName()} and earned ${game.score} points. A new adventure awaits!`;
+  startButton.innerHTML = 'PLAY AGAIN <span aria-hidden="true">↗</span>';
+  overlay.hidden = false;
+  startButton.focus();
+}
+
+function completeBossLevel() {
+  playSound("exit");
+  game.world = 2;
+  game.level = 1;
+  clearControls();
+  generateLevel();
+  setMusic("level");
+}
+
+function completeSecondBoss() {
+  game.state = "complete";
+  clearControls();
+  setMusic("menu");
+  riftLabel.textContent = "BOSS DEFEATED";
+  document.getElementById("game-tip").textContent = "✳  YOUR NEXT CHALLENGE AWAITS.";
+  document.getElementById("overlay-kicker").textContent = "LEVEL 2 COMPLETE";
+  document.getElementById("overlay-title").innerHTML = "VICTORY<span>!</span>";
+  document.getElementById("overlay-text").textContent = "You survived the Bringer of Death! Your next adventure is coming soon.";
+  startButton.innerHTML = 'PLAY AGAIN <span aria-hidden="true">↗</span>';
   overlay.hidden = false;
   startButton.focus();
 }
 
 function jump() {
   if (game.state === "playing" && game.player.grounded) {
+    playSound("jump");
     game.player.vy = JUMP;
     game.player.grounded = false;
   }
 }
 
 function showBossDialogue() {
+  playSound("dialogue");
   game.boss.dialogueShown = true;
   game.state = "dialogue";
   clearControls();
@@ -161,7 +504,7 @@ function showBossDialogue() {
 }
 
 function makeCover() {
-  const platforms = game.platforms.filter(platform => platform.x <= BOSS_PLAYER_MAX_X);
+  const platforms = game.platforms.filter(platform => platform.x <= BOSS_PLAYER_MAX_X && platform.x + platform.w <= BOSS_FRONT_X);
   const platform = platforms[randomInt(0, platforms.length - 1)];
   return { wall: { x: platform.x + platform.w - 14, y: platform.y - 120, w: 14, h: 160 } };
 }
@@ -205,15 +548,16 @@ function updateBossWarning(boss, elapsed) {
   if (boss.laser) {
     if (boss.laser.timer < LASER_WARNING) {
       const seconds = Math.ceil((LASER_WARNING - boss.laser.timer) / 60);
-      message = `ÖGONEN LADDAR! GÖM DIG BAKOM VÄGGEN · ${seconds}`;
+      message = `EYES CHARGING! HIDE BEHIND THE WALL · ${seconds}`;
     } else {
-      message = "LASER! STANNA BAKOM VÄGGEN";
+      message = "LASER! STAY BEHIND THE WALL";
     }
   } else if (elapsed < BOSS_DURATION - 60 && elapsed % 600 >= 540 &&
     !LASER_STARTS.some(start => elapsed + (600 - elapsed % 600) >= start &&
       elapsed + (600 - elapsed % 600) < start + LASER_WARNING + LASER_DURATION)) {
-    message = "RAKETSALVA PÅ VÄG — HITTA LUCKAN!";
+    message = "ROCKET VOLLEY INCOMING — FIND THE GAP!";
   }
+  if (message && bossWarning.hidden && !boss.laser) playSound("warning");
   if (bossWarning.textContent !== message) bossWarning.textContent = message;
   bossWarning.hidden = !message;
 }
@@ -221,32 +565,67 @@ function updateBossWarning(boss, elapsed) {
 function updateBoss() {
   const boss = game.boss;
   if (!boss.dialogueShown || game.state !== "playing") return;
+  if (boss.phase === "defeated") return;
+  if (boss.phase === "dying") {
+    boss.deathTick++;
+    const deathDuration = game.world === 2 ? BRINGER_DEATH_FRAMES * BOSS_DEATH_FRAME_TICKS : BOSS_DEATH_FRAMES * BOSS_DEATH_FRAME_TICKS;
+    if (boss.deathTick >= deathDuration + BOSS_FADE_TICKS) {
+      boss.phase = "defeated";
+      if (game.world === 2) {
+        completeSecondBoss();
+        return;
+      }
+      const platform = boss.platform;
+      game.rift = { x: platform.x + platform.w / 2 - 27, y: platform.y - 96, w: 54, h: 96, tick: 0, scale: 1.5 };
+      playSound("unlock");
+      setMusic("level");
+      updateHud();
+    }
+    return;
+  }
+  if (boss.shotAnimation > 0) boss.shotAnimation--;
   boss.remaining--;
   const elapsed = BOSS_DURATION - boss.remaining;
   if (boss.remaining % 60 === 0) updateHud();
   if (boss.remaining <= 0) {
-    game.level++;
-    generateLevel();
+    boss.phase = "dying";
+    if (game.world === 2) playSound("defeat");
+    boss.rockets = [];
+    boss.laser = null;
+    boss.portal = null;
+    bossWarning.hidden = true;
+    updateHud();
+    return;
+  }
+  if (game.world === 2) {
+    updateBringer(boss, elapsed);
     return;
   }
   if (LASER_STARTS.includes(elapsed)) {
+    setMusic("laser");
+    playSound("warning");
     boss.laser = { ...makeCover(), timer: 0 };
     boss.rockets = boss.rockets.filter(rocket => rocket.type === "orb");
   }
+  if (!boss.laser && (boss.shotTimer === 54 || elapsed % 600 === 546)) {
+    boss.shotAnimation = 54;
+  }
   if (!boss.laser && elapsed % 600 === 0) {
-    const gapLanes = [...new Set(game.platforms.slice(4).map(platform => Math.floor((platform.y - PLAYER_SIZE / 2) / 18)))];
+    playSound("blast");
+    const gapLanes = [...new Set(game.platforms.filter(platform => platform.x + platform.w <= BOSS_FRONT_X).map(platform => Math.floor((platform.y - PLAYER_SIZE / 2) / 18)))];
     const choices = gapLanes.filter(lane => lane !== boss.lastGapLane);
     const gapLane = choices[randomInt(0, choices.length - 1)];
     boss.lastGapLane = gapLane;
     for (let lane = 0; lane < 20; lane++) {
       if (Math.abs(lane - gapLane) <= 1) continue;
-      boss.rockets.push({ x: 585, y: lane * 18, w: 16, h: 12, vx: -2.8 * difficulty(), vy: 0 });
+      boss.rockets.push({ x: BOSS_FRONT_X, y: lane * 18, w: 16, h: 12, vx: -2.8 * difficulty(), vy: 0 });
     }
   }
   boss.shotTimer--;
   if (boss.shotTimer <= 0) {
-    const x = 585;
-    const y = 290;
+    playSound("shot");
+    const x = BOSS_FRONT_X;
+    const y = BOSS_IMAGE_Y + 29 * BOSS_SCALE;
     const dx = game.player.x + game.player.w / 2 - x;
     const dy = game.player.y + game.player.h / 2 - y;
     const distance = Math.hypot(dx, dy);
@@ -268,6 +647,7 @@ function updateBoss() {
   boss.rockets = remainingRockets;
   if (boss.laser) {
     boss.laser.timer++;
+    if (boss.laser.timer === LASER_WARNING) playSound("blast");
     if (boss.laser.timer >= LASER_WARNING + LASER_DURATION) {
       boss.laser = null;
     } else if (boss.laser.timer >= LASER_WARNING && laserBeams(boss.laser, game.player).some(beam => !beam.blocked)) {
@@ -278,12 +658,82 @@ function updateBoss() {
   updateBossWarning(boss, elapsed);
 }
 
+function updateBringer(boss, elapsed) {
+  if (elapsed === 20 * 60) {
+    setMusic("laser");
+    playSound("warning");
+    boss.shotTimer = 30;
+    boss.shotAnimation = 0;
+  }
+  boss.shotTimer--;
+  if (boss.shotTimer === 54) {
+    boss.shotAnimation = 54;
+    if (elapsed >= 20 * 60) {
+      const player = game.player;
+      boss.portal = {
+        x: Math.max(24, Math.min(WIDTH - 24, player.x + player.w / 2)),
+        y: Math.max(8, player.y - 120),
+        timer: 0
+      };
+      playSound("warning");
+    }
+  }
+  if (elapsed < 20 * 60 && boss.shotTimer === 24) {
+    const y = Math.max(0, Math.min(HEIGHT - 64, game.player.y + game.player.h - 64));
+    boss.rockets.push({ type: "smoke", x: BOSS_FRONT_X - 48, y, w: 48, h: 64, vx: -4.5, vy: 0 });
+    playSound("blast");
+  }
+  if (boss.shotTimer <= 0) {
+    boss.shotTimer = elapsed < 20 * 60 ? 180 : 210;
+  }
+  if (boss.portal) {
+    boss.portal.timer++;
+    if (boss.portal.timer === BRINGER_PORTAL_WARNING) {
+      boss.rockets.push({ type: "smoke", x: boss.portal.x - 24, y: boss.portal.y + 16, w: 48, h: 64, vx: 0, vy: 4 });
+      playSound("blast");
+    }
+    if (boss.portal.timer >= BRINGER_PORTAL_WARNING + 50) boss.portal = null;
+  }
+  const active = [];
+  for (const smoke of boss.rockets) {
+    smoke.x += smoke.vx;
+    smoke.y += smoke.vy;
+    if (overlaps(game.player, smoke)) {
+      endRun();
+      return;
+    }
+    if (smoke.x + smoke.w > 0 && smoke.y < HEIGHT) active.push(smoke);
+  }
+  boss.rockets = active;
+}
+
+function updatePlayerAnimation(p, direction) {
+  let next;
+  if (!p.grounded) {
+    next = p.vy < -1 ? "jump" : p.vy <= 1 ? "apex" : "fall";
+  } else if (!direction) {
+    next = "idle";
+  } else if (p.animation === "idle") {
+    next = "startRun";
+  } else if (p.animation === "startRun" && p.animationTick < animations.startRun.frames * animations.startRun.speed) {
+    next = "startRun";
+  } else {
+    next = "run";
+  }
+  if (next !== p.animation) {
+    p.animation = next;
+    p.animationTick = 0;
+  } else {
+    p.animationTick++;
+  }
+}
+
 function update() {
   if (game.state !== "playing") return;
   const p = game.player;
   const direction = Number(controls.right) - Number(controls.left);
   if (direction) p.facing = direction;
-  const maxX = game.boss ? BOSS_PLAYER_MAX_X : game.worldWidth - p.w;
+  const maxX = game.boss && game.boss.phase !== "defeated" ? BOSS_PLAYER_MAX_X : game.worldWidth - p.w;
   p.x = Math.max(0, Math.min(maxX, p.x + direction * SPEED));
   for (const platform of game.platforms) {
     if (overlaps(p, platform)) {
@@ -307,11 +757,17 @@ function update() {
       p.vy = 0;
     }
   }
+  updatePlayerAnimation(p, direction);
   for (const item of game.items) {
     if (!item.collected && overlaps(p, item)) {
       item.collected = true;
       game.coins++;
       game.score += 10;
+      playSound("coin");
+      if (game.coins === 3) {
+        openRift(p);
+        playSound("unlock");
+      }
       updateHud();
     }
   }
@@ -326,20 +782,33 @@ function update() {
       return;
     }
   }
-  if (p.y > HEIGHT + 30) {
+  if (p.y > game.worldHeight + 30) {
     endRun();
     return;
   }
   game.camera = Math.max(0, Math.min(game.worldWidth - WIDTH, p.x - WIDTH * 0.35));
+  game.cameraY = Math.max(0, Math.min(game.worldHeight - HEIGHT, p.y - HEIGHT * 0.55));
   if (game.boss) {
     if (!game.boss.dialogueShown && p.x + p.w / 2 >= WIDTH / 2) {
       showBossDialogue();
       return;
     }
     updateBoss();
-  } else if (game.coins === 3 && overlaps(p, game.door)) {
-    game.level++;
-    generateLevel();
+  }
+  if (game.state !== "playing") return;
+  if (game.rift) {
+    game.rift.tick++;
+    updateRiftStatus();
+    if (game.rift.tick >= RIFT_OPEN_FRAMES * RIFT_FRAME_TICKS && overlaps(p, game.rift)) {
+      if (game.boss) {
+        completeBossLevel();
+      } else {
+        playSound("exit");
+        game.level++;
+        generateLevel();
+        setMusic(game.boss ? "boss" : "level");
+      }
+    }
   }
 }
 
@@ -366,206 +835,211 @@ function drawBackground() {
     ctx.fillRect(x, 25 + (i * 79) % 205, 2, 2);
   }
   ctx.globalAlpha = 1;
+  if (assetsReady) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (const [image, speed, opacity, filter] of [
+      [assets.background3, 0.15, 0.16, "none"],
+      [assets.background2, 0.25, 1, "brightness(45%)"],
+      [assets.background4, 0.35, 0.24, "none"],
+      [assets.background5, 0.45, 0.3, "none"]
+    ]) {
+      ctx.globalAlpha = opacity;
+      ctx.filter = filter;
+      const offset = game.camera * speed;
+      const first = Math.floor(offset / WIDTH);
+      for (let tile = first; tile <= Math.floor((offset + WIDTH) / WIDTH); tile++) {
+        ctx.save();
+        ctx.translate(tile * WIDTH - offset, 0);
+        if (tile % 2 !== 0) {
+          ctx.translate(WIDTH, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(image, 0, 0, WIDTH, HEIGHT);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
 }
 
 function drawBoss(boss) {
-  const breath = Math.sin(performance.now() / 550);
-  const charging = boss.laser && boss.laser.timer < LASER_WARNING;
-  const glow = charging ? 12 + 9 * (0.5 + 0.5 * Math.sin(performance.now() / 110)) : 8;
+  if (game.world === 2) {
+    let row = 0;
+    let frame = Math.floor(performance.now() / 120) % 8;
+    if (boss.phase === "dying") {
+      row = 2;
+      frame = Math.min(BRINGER_DEATH_FRAMES - 1, Math.floor(boss.deathTick / BOSS_DEATH_FRAME_TICKS));
+    } else if (boss.shotAnimation > 0) {
+      row = boss.remaining <= BOSS_DURATION - 20 * 60 ? 3 : 1;
+      frame = Math.min(row === 3 ? 8 : 9, Math.floor((54 - boss.shotAnimation) / BRINGER_FRAME_TICKS));
+    }
+    ctx.save();
+    if (boss.phase === "dying") {
+      ctx.globalAlpha = 1 - Math.max(0, boss.deathTick - BRINGER_DEATH_FRAMES * BOSS_DEATH_FRAME_TICKS) / BOSS_FADE_TICKS;
+    }
+    ctx.drawImage(assets.bringer, frame * 140, row * 93, 140, 93, 340, 146, 280, 186);
+    ctx.restore();
+    return;
+  }
+  let row = 0;
+  let frame = Math.floor(performance.now() / 160) % 4;
+  if (boss.phase === "dying") {
+    const deathFrame = Math.min(BOSS_DEATH_FRAMES - 1, Math.floor(boss.deathTick / BOSS_DEATH_FRAME_TICKS));
+    row = 7 + Math.floor(deathFrame / 10);
+    frame = deathFrame % 10;
+  } else if (boss.laser) {
+    row = 5;
+    frame = Math.min(6, Math.floor(boss.laser.timer / 8));
+  } else if (boss.shotAnimation > 0) {
+    row = 2;
+    frame = Math.min(8, Math.floor((54 - boss.shotAnimation) / 6));
+  }
   ctx.save();
-  ctx.translate(608, 330);
-  ctx.scale(1 + breath * 0.025, 1 + breath * 0.035);
-  ctx.fillStyle = "#634668";
-  ctx.beginPath();
-  ctx.ellipse(-13, -7, 9, 7, 0, 0, Math.PI * 2);
-  ctx.ellipse(13, -7, 9, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#815b81";
-  ctx.lineWidth = 9;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(-17, -48);
-  ctx.quadraticCurveTo(-31, -39, -27, -18);
-  ctx.moveTo(17, -48);
-  ctx.quadraticCurveTo(29, -39, 26, -18);
-  ctx.stroke();
-  ctx.fillStyle = "#8c638d";
-  ctx.beginPath();
-  ctx.ellipse(0, -30, 21, 29, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#a578a1";
-  ctx.beginPath();
-  ctx.moveTo(-20, -58);
-  ctx.lineTo(-21, -79);
-  ctx.lineTo(-8, -69);
-  ctx.quadraticCurveTo(0, -72, 8, -69);
-  ctx.lineTo(21, -79);
-  ctx.lineTo(20, -58);
-  ctx.quadraticCurveTo(18, -41, 0, -41);
-  ctx.quadraticCurveTo(-18, -41, -20, -58);
-  ctx.fill();
-  ctx.shadowColor = "#ff4059";
-  ctx.shadowBlur = glow;
-  ctx.fillStyle = charging ? "#fff0bc" : "#ff8895";
-  ctx.beginPath();
-  ctx.ellipse(-8, -58, 4, 3, -0.3, 0, Math.PI * 2);
-  ctx.ellipse(8, -58, 4, 3, 0.3, 0, Math.PI * 2);
-  ctx.fill();
+  if (boss.phase === "dying") {
+    const fadeTick = Math.max(0, boss.deathTick - BOSS_DEATH_FRAMES * BOSS_DEATH_FRAME_TICKS);
+    ctx.globalAlpha = 1 - fadeTick / BOSS_FADE_TICKS;
+  }
+  ctx.translate(BOSS_X, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(assets.golem, frame * 100, row * 100, 100, 100,
+    -50 * BOSS_SCALE, BOSS_IMAGE_Y, 100 * BOSS_SCALE, 100 * BOSS_SCALE);
   ctx.restore();
 }
 
 function drawLaser(laser) {
   const { wall, timer } = laser;
   if (timer >= LASER_WARNING) {
-    ctx.save();
-    ctx.shadowColor = "#ff4059";
-    ctx.shadowBlur = 12;
-    ctx.strokeStyle = "#ffd1c9";
-    ctx.lineWidth = 5;
-    ctx.lineCap = "round";
-    ctx.beginPath();
+    const frame = 9 + Math.floor((timer - LASER_WARNING) / 5) % 6;
     for (const beam of laserBeams(laser, game.player)) {
-      ctx.moveTo(beam.start.x, beam.start.y);
-      ctx.lineTo(beam.end.x, beam.end.y);
+      const dx = beam.end.x - beam.start.x;
+      const dy = beam.end.y - beam.start.y;
+      ctx.save();
+      ctx.translate(beam.start.x, beam.start.y);
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.drawImage(assets.laser, 40, frame * 100 + 16, 260, 36, 0, -7, Math.hypot(dx, dy), 14);
+      ctx.restore();
     }
-    ctx.stroke();
-    ctx.restore();
   }
   const visible = visibleCover(laser);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(wall.x - 2, visible.y, wall.w + 4, visible.h);
+  ctx.rect(visible.x, visible.y, visible.w, visible.h);
   ctx.clip();
-  for (let i = 0; i < Math.ceil(wall.h / 15) + 1; i++) {
-    const x = wall.x + wall.w / 2 + (i % 2 ? -1 : 1);
-    const y = wall.y + wall.h - 7 - i * 15;
-    ctx.fillStyle = i % 2 ? "#716078" : "#5c4d63";
-    ctx.strokeStyle = "#3e3548";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(x, y, wall.w / 2 + 2, 10, i % 2 ? -0.15 : 0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = "#ae98b2";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(x - 1, y - 1, 5, Math.PI * 1.1, Math.PI * 1.7);
-    ctx.stroke();
+  ctx.fillStyle = "#3d253b";
+  ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+  for (let i = 0; i < Math.ceil(wall.h / wall.w); i++) {
+    const stone = i % 2 === 0 ? assets.stone1 : assets.stone2;
+    ctx.drawImage(stone, wall.x, wall.y + wall.h - (i + 1) * wall.w, wall.w, wall.w);
   }
+  ctx.restore();
+}
+
+function drawPlatform(platform) {
+  const tileSize = PLATFORM_TILE_SIZE;
+  const ground = platform.h > tileSize;
+  const variant = game.boss && !ground ? 0 : Math.floor(platform.x / 32) % 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(platform.x, platform.y, platform.w, platform.h);
+  ctx.clip();
+  function drawColumn(x, column) {
+    const sourceColumn = column + (ground ? 0 : variant ? 1 : 6);
+    const sourceRow = variant ? (ground ? 4 : 3) : 0;
+    ctx.drawImage(assets.tiles, sourceColumn * 32, sourceRow * 32, 32, 32, x, platform.y, tileSize, tileSize);
+    if (ground) {
+      const bodyColumn = column + (variant ? 0 : 3);
+      const bodyRow = variant ? 1 : 0;
+      ctx.drawImage(assets.tiles, bodyColumn * 32, bodyRow * 32, 32, 32, x, platform.y + tileSize, tileSize, tileSize);
+    }
+  }
+  drawColumn(platform.x, 0);
+  for (let x = platform.x + tileSize; x < platform.x + platform.w - tileSize; x += tileSize) {
+    drawColumn(x, 1);
+  }
+  drawColumn(platform.x + platform.w - tileSize, 2);
   ctx.restore();
 }
 
 function draw() {
   drawBackground();
+  if (!assetsReady) return;
   ctx.save();
-  ctx.translate(-Math.round(game.camera), 0);
-  for (const p of game.platforms) {
-    ctx.fillStyle = "#292237";
-    ctx.fillRect(p.x, p.y + 8, p.w, p.h + 5);
-    ctx.fillStyle = "#74627f";
-    ctx.fillRect(p.x, p.y, p.w, p.h);
-    ctx.fillStyle = "#b39bc1";
-    ctx.fillRect(p.x, p.y, p.w, 4);
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(-Math.round(game.camera), -Math.round(game.cameraY));
+  for (const [index, p] of game.platforms.entries()) {
+    if (index % 2 === 0) {
+      ctx.drawImage(assets.grass, p.x + 16, p.y - 18, 20, 20);
+    }
+    drawPlatform(p);
   }
-  if (game.door) {
-    const door = game.door;
-    ctx.fillStyle = game.coins === 3 ? "#d9c0ef" : "#493b52";
-    ctx.fillRect(door.x, door.y, door.w, door.h);
-    ctx.fillStyle = game.coins === 3 ? "#392b43" : "#2b2433";
-    ctx.fillRect(door.x + 4, door.y + 4, door.w - 8, door.h - 4);
-    ctx.fillStyle = game.coins === 3 ? "#ffda8b" : "#84738a";
-    ctx.fillRect(door.x + 16, door.y + 18, 3, 3);
+  if (game.rift) {
+    const rift = game.rift;
+    const opening = rift.tick < RIFT_OPEN_FRAMES * RIFT_FRAME_TICKS;
+    const frame = opening ? Math.floor(rift.tick / RIFT_FRAME_TICKS) :
+      Math.floor((rift.tick - RIFT_OPEN_FRAMES * RIFT_FRAME_TICKS) / RIFT_FRAME_TICKS) % RIFT_IDLE_FRAMES;
+    ctx.drawImage(opening ? assets.riftOpen : assets.riftIdle, frame * 64, 0, 64, 64,
+      rift.x + rift.w / 2 - 48 * rift.scale, rift.y + rift.h - 84 * rift.scale, 96 * rift.scale, 96 * rift.scale);
   }
   for (const item of game.items) {
     if (item.collected) continue;
-    ctx.save();
-    ctx.shadowColor = "#ffc976";
-    ctx.shadowBlur = 12;
-    ctx.strokeStyle = "#ffda91";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(item.x + 7, item.y + 9, 4, 7, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+    const frame = Math.floor(performance.now() / 140) % 4;
+    ctx.drawImage(assets.coin, frame * 10, 0, 10, 10, item.x - 4, item.y, 36, 36);
   }
   for (const h of game.hazards) {
-    ctx.fillStyle = "#e69da9";
-    if (h.type === "spike") {
-      ctx.beginPath();
-      ctx.moveTo(h.x, h.y + h.h);
-      ctx.lineTo(h.x + h.w / 2, h.y);
-      ctx.lineTo(h.x + h.w, h.y + h.h);
-      ctx.fill();
-    } else if (h.type === "ball") {
-      ctx.beginPath();
-      ctx.arc(h.x + 8, h.y + 8, 8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#6b4158";
-      ctx.fillRect(h.x + 5, h.y + 5, 6, 6);
-    } else if (h.type === "bat") {
-      ctx.beginPath();
-      ctx.moveTo(h.x, h.y + 3);
-      ctx.lineTo(h.x + 5, h.y + 6);
-      ctx.lineTo(h.x + 8, h.y + 2);
-      ctx.lineTo(h.x + 11, h.y + 6);
-      ctx.lineTo(h.x + 16, h.y + 3);
-      ctx.lineTo(h.x + 14, h.y + 14);
-      ctx.lineTo(h.x + 8, h.y + 11);
-      ctx.lineTo(h.x + 2, h.y + 14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#3a2638";
-      ctx.fillRect(h.x + 6, h.y + 7, 2, 2);
-      ctx.fillRect(h.x + 10, h.y + 7, 2, 2);
-    } else {
-      ctx.fillRect(h.x, h.y + 3, h.w, h.h - 3);
-      ctx.fillStyle = "#3a2638";
-      ctx.fillRect(h.x + 4, h.y + 7, 3, 3);
-      ctx.fillRect(h.x + 10, h.y + 7, 3, 3);
-    }
+    const animation = hazardAnimations[h.type];
+    const frame = Math.floor(performance.now() / animation.speed) % animation.frames;
+    ctx.save();
+    ctx.translate(h.x + h.w / 2, h.y + h.h);
+    ctx.scale(h.vx < 0 ? -1 : 1, 1);
+    ctx.drawImage(assets[animation.asset], frame * animation.frameWidth + animation.x, animation.y,
+      animation.w, animation.h, -24, -32, 48, 32);
+    ctx.restore();
   }
   if (game.boss) {
-    drawBoss(game.boss);
+    if (game.boss.phase !== "defeated") drawBoss(game.boss);
     for (const rocket of game.boss.rockets) {
       ctx.save();
       ctx.translate(rocket.x + rocket.w / 2, rocket.y + rocket.h / 2);
-      if (rocket.type === "orb") {
-        ctx.shadowColor = "#e7a4ff";
-        ctx.shadowBlur = 14;
-        const glow = ctx.createRadialGradient(-1, -1, 1, 0, 0, 5);
-        glow.addColorStop(0, "#fff5ff");
-        glow.addColorStop(0.45, "#e4a4ff");
-        glow.addColorStop(1, "#9a5cce");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(0, 0, 5, 0, Math.PI * 2);
-        ctx.fill();
+      if (rocket.type === "smoke") {
+        if (rocket.vy) {
+          ctx.rotate(-Math.PI / 2);
+          ctx.drawImage(assets.bringer, 5 * 140, 93 + 9, 76, 72, -rocket.h / 2, -rocket.w / 2, rocket.h, rocket.w);
+        } else {
+          ctx.drawImage(assets.bringer, 5 * 140, 93 + 9, 76, 72, -rocket.w / 2, -rocket.h / 2, rocket.w, rocket.h);
+        }
         ctx.restore();
         continue;
       }
       ctx.rotate(Math.atan2(rocket.vy, rocket.vx));
-      ctx.fillStyle = "#f6c887";
-      ctx.beginPath();
-      ctx.moveTo(8, 0);
-      ctx.lineTo(-5, -5);
-      ctx.lineTo(-5, 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#f28681";
-      ctx.beginPath();
-      ctx.moveTo(-5, -3);
-      ctx.lineTo(-12, 0);
-      ctx.lineTo(-5, 3);
-      ctx.fill();
+      if (rocket.type === "orb") {
+        ctx.shadowColor = "#e7a4ff";
+        ctx.shadowBlur = 10;
+      }
+      ctx.drawImage(assets.projectile, 60, 30, 35, 14, -rocket.w / 2, -rocket.h / 2, rocket.w, rocket.h);
       ctx.restore();
     }
     if (game.boss.laser) drawLaser(game.boss.laser);
+    if (game.boss.portal) {
+      const portal = game.boss.portal;
+      const frame = Math.floor(portal.timer / 8) % 4;
+      ctx.drawImage(assets.bringer, frame * 140 + 50, 4 * 93 + 32, 36, 23,
+        portal.x - 30, portal.y, 60, 38);
+    }
   }
   const p = game.player;
-  ctx.fillStyle = "#d8b8ee";
-  ctx.fillRect(p.x, p.y, p.w, p.h);
-  ctx.fillStyle = "#392644";
-  ctx.fillRect(p.x + (p.facing > 0 ? 12 : 3), p.y + 5, 3, 3);
+  if (assetsReady) {
+    const animation = animations[p.animation];
+    const frame = Math.floor(p.animationTick / animation.speed);
+    const index = animation.loop ? frame % animation.frames : Math.min(frame, animation.frames - 1);
+    const size = 64;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(p.x + p.w / 2, p.y + p.h);
+    ctx.scale(p.facing, 1);
+    ctx.drawImage(assets.ninja, index * 96, animation.row * 96, 96, 96, -size / 2, -87 * size / 96, size, size);
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -577,11 +1051,11 @@ function syncKeys() {
   }
 }
 window.addEventListener("keydown", event => {
-  if (event.code === "Space" && event.target instanceof Element && event.target.matches("[data-fullscreen-toggle]")) return;
+  if (event.code === "Space" && event.target instanceof Element && event.target.matches("[data-fullscreen-toggle], #sound-button")) return;
   const control = keyMap[event.code];
   if (!control) return;
   if (game.state !== "playing") {
-    if (game.state !== "dialogue" && event.code === "Space" && event.target.tagName !== "BUTTON") {
+    if (game.state !== "dialogue" && levelSelect.hidden && event.code === "Space" && event.target.tagName !== "BUTTON") {
       event.preventDefault();
       startRun();
     }
@@ -601,7 +1075,25 @@ window.addEventListener("keyup", event => {
 window.addEventListener("blur", clearControls);
 startButton.addEventListener("click", () => startRun());
 bossButton.addEventListener("click", () => startRun(6));
+levelTwoButton.addEventListener("click", () => startRun(1, 2));
+bossTwoButton.addEventListener("click", () => startRun(6, 2));
+levelSelectButton.addEventListener("click", () => {
+  playSound("click");
+  mainMenu.hidden = true;
+  levelSelect.hidden = false;
+  levelSelectButton.setAttribute("aria-expanded", "true");
+  (bossButton.disabled ? levelBackButton : bossButton).focus();
+});
+levelBackButton.addEventListener("click", () => {
+  playSound("click");
+  levelSelect.hidden = true;
+  mainMenu.hidden = false;
+  levelSelectButton.setAttribute("aria-expanded", "false");
+  levelSelectButton.focus();
+});
+document.querySelector("[data-fullscreen-toggle]").addEventListener("click", () => playSound("click"));
 dialogContinue.addEventListener("click", () => {
+  playSound("click");
   bossDialog.hidden = true;
   game.state = "playing";
 });
@@ -625,6 +1117,7 @@ document.querySelectorAll("[data-control]").forEach(button => {
 });
 
 generateLevel();
+setMusic("menu");
 let lastTime = 0;
 let accumulator = 0;
 function frame(time) {
