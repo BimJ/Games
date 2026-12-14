@@ -43,6 +43,7 @@ const musicPaths = {
   laser: "assets/music/boss-laser.mp3"
 };
 const BRINGER_SPELL_FRAME_COUNT = 16;
+const RUNE_FRAME_COUNT = 12;
 const music = new Audio();
 music.loop = true;
 music.volume = 0.18;
@@ -150,7 +151,8 @@ const assetPaths = {
   rat: "assets/monster-rat-run.png",
   slime: "assets/monster-slime-walk.png",
   riftOpen: "assets/rift/open.png",
-  riftIdle: "assets/rift/idle.png"
+  riftIdle: "assets/rift/idle.png",
+  arcaneRune: "assets/rift/arcane-rune-circle.png"
 };
 const bringerSpellAssetPaths = Array.from({ length: BRINGER_SPELL_FRAME_COUNT }, (_, index) =>
   `assets/bringer-spell/Bringer-of-Death_Spell_${index + 1}.png`);
@@ -216,6 +218,11 @@ const BOSS_DURATION = 60 * 60;
 const BOSS_DEATH_FRAMES = 14;
 const BOSS_DEATH_FRAME_TICKS = 8;
 const BOSS_FADE_TICKS = 30;
+const CHEST_OPEN_TICKS = 24;
+const RUNE_REVEAL_TICKS = 72;
+const RUNE_BLINK_TICKS = 90;
+const RUNE_EXPLOSION_TICKS = 36;
+const RUNE_FRAME_TICKS = 6;
 const ROCKET_WALL_LANE_HEIGHT = 18;
 const ROCKET_WALL_LANE_COUNT = Math.ceil(HEIGHT / ROCKET_WALL_LANE_HEIGHT);
 const ROCKET_WALL_GAP_LANES = 6;
@@ -227,6 +234,12 @@ const BRINGER_FRAME_TICKS = 6;
 const BRINGER_DEATH_FRAMES = 10;
 const BRINGER_PORTAL_WARNING = 90;
 const BRINGER_MAX_PORTALS = 3;
+const BRINGER_PORTAL_MIN_Y = 64;
+const BRINGER_PORTAL_PLAYER_OFFSET = 180;
+const BRINGER_PORTAL_PLATFORM_OFFSET = 180;
+const BRINGER_PORTAL_STRIKE_START_OFFSET = 12;
+const BRINGER_PORTAL_STRIKE_WIDTH = 24;
+const BRINGER_PORTAL_STRIKE_DURATION = 24;
 const BRINGER_SMOKE_HITBOX_SCALE = 0.6;
 const BRINGER_SPELL_FRAME_TICKS = 5;
 const BRINGER_SPELL_RENDER_SCALE = 2;
@@ -241,7 +254,7 @@ const LASER_EYES = [
   { x: BOSS_X - 3 * BOSS_SCALE, y: BOSS_IMAGE_Y + 35 * BOSS_SCALE },
   { x: BOSS_X + 3 * BOSS_SCALE, y: BOSS_IMAGE_Y + 35 * BOSS_SCALE }
 ];
-const game = { state: "start", score: 0, world: 1, level: 1, coins: 0, camera: 0, cameraY: 0, platforms: [], items: [], hazards: [], rift: null, player: null, boss: null };
+const game = { state: "start", score: 0, world: 1, level: 1, coins: 0, camera: 0, cameraY: 0, platforms: [], items: [], hazards: [], rift: null, player: null, boss: null, chest: null };
 
 function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -314,6 +327,7 @@ function makeHazard(p, type) {
 
 function generateLevel() {
   game.boss = null;
+  game.chest = null;
   bossDialog.hidden = true;
   bossWarning.hidden = true;
   game.coins = 0;
@@ -437,9 +451,11 @@ function updateHud() {
   }
   scoreLabel.textContent = String(game.score).padStart(4, "0");
   levelLabel.textContent = levelName();
-  document.getElementById("game-tip").textContent = game.boss ?
-    game.boss.phase === "alive" ? (game.world === 2 ? "✳  DODGE THE SMOKE AND WATCH FOR PORTALS." : "✳  JUMP BETWEEN PLATFORMS AND DODGE ROCKETS.") : (game.world === 2 ? "✳  THE BOSS IS DEFEATED." : "✳  THE BOSS IS DEFEATED. FIND THE RIFT.") :
-    game.world === 2 ? "✳  CLIMB UP, COLLECT COINS AND FIND THE RIFT." : "✳  COLLECT COINS. FIND THE RIFT. KEEP EXPLORING.";
+  document.getElementById("game-tip").textContent = game.chest ?
+    "✳  THE BRINGER HAS FALLEN. FIND THE CHEST." :
+    game.boss ?
+      game.boss.phase === "alive" ? (game.world === 2 ? "✳  DODGE THE SMOKE AND PORTAL STRIKES." : "✳  JUMP BETWEEN PLATFORMS AND DODGE ROCKETS.") : (game.world === 2 ? "✳  THE BOSS IS DEFEATED." : "✳  THE BOSS IS DEFEATED. FIND THE RIFT.") :
+      game.world === 2 ? "✳  CLIMB UP, COLLECT COINS AND FIND THE RIFT." : "✳  COLLECT COINS. FIND THE RIFT. KEEP EXPLORING.";
   updateRiftStatus();
 }
 
@@ -457,6 +473,8 @@ function updateRiftStatus() {
       if (arrows.length) direction = arrows.join(" ");
     }
     status = `RIFT ${opening ? "OPENING" : "OPEN"} ${direction}`;
+  } else if (game.chest) {
+    status = game.chest.phase === "closed" ? "CHEST ON THE BOSS PLATFORM" : "THE RUNE IS REVEALED";
   } else if (game.boss) {
     status = game.boss.phase === "alive" ? "BOSS LEVEL — SURVIVE FOR 60 SECONDS" : "BOSS DEFEATED";
   }
@@ -537,14 +555,66 @@ function completeSecondBoss() {
   game.state = "complete";
   clearControls();
   setMusic("menu");
-  riftLabel.textContent = "BOSS DEFEATED";
-  document.getElementById("game-tip").textContent = "✳  YOUR NEXT CHALLENGE AWAITS.";
+  riftLabel.textContent = "THE RUNE IS GONE";
+  document.getElementById("game-tip").textContent = "✳  THE BRINGER IS GONE. WHAT DID THE RUNE MEAN?";
   document.getElementById("overlay-kicker").textContent = "LEVEL 2 COMPLETE";
   document.getElementById("overlay-title").innerHTML = "VICTORY<span>!</span>";
-  document.getElementById("overlay-text").textContent = "You survived the Bringer of Death! Your next adventure is coming soon.";
+  document.getElementById("overlay-text").textContent = "The Bringer is gone. A rune appeared, then vanished in a burst of light. Was it a victory—or a warning?";
   startButton.innerHTML = 'PLAY AGAIN <span aria-hidden="true">↗</span>';
   overlay.hidden = false;
   startButton.focus();
+}
+
+function spawnVictoryChest() {
+  const platform = game.boss.platform;
+  game.chest = {
+    x: platform.x + platform.w / 2 - 28,
+    y: platform.y - 40,
+    w: 56,
+    h: 40,
+    phase: "closed",
+    timer: 0
+  };
+  updateHud();
+}
+
+function beginVictoryFinale() {
+  if (!game.chest || game.chest.phase !== "closed") {
+    throw new Error("The victory chest is not ready to open.");
+  }
+  game.chest.phase = "opening";
+  game.chest.timer = 0;
+  game.state = "finale";
+  clearControls();
+  playSound("exit");
+  riftLabel.textContent = "THE CHEST OPENS";
+  document.getElementById("game-tip").textContent = "✳  SOMETHING IS WAITING INSIDE.";
+}
+
+function updateVictoryFinale() {
+  if (!game.chest) throw new Error("The victory finale has no chest.");
+  const chest = game.chest;
+  chest.timer++;
+  if (chest.phase === "opening" && chest.timer >= CHEST_OPEN_TICKS) {
+    chest.phase = "rune";
+    chest.timer = 0;
+    playSound("unlock");
+    riftLabel.textContent = "THE RUNE IS REVEALED";
+    document.getElementById("game-tip").textContent = "✳  THE RUNE REMEMBERS YOU.";
+  } else if (chest.phase === "rune" && chest.timer >= RUNE_REVEAL_TICKS) {
+    chest.phase = "blinking";
+    chest.timer = 0;
+    playSound("warning");
+    riftLabel.textContent = "THE RUNE IS FADING";
+    document.getElementById("game-tip").textContent = "✳  IT WON'T STAY.";
+  } else if (chest.phase === "blinking" && chest.timer >= RUNE_BLINK_TICKS) {
+    chest.phase = "exploding";
+    chest.timer = 0;
+    playSound("blast");
+    riftLabel.textContent = "THE RUNE BREAKS";
+  } else if (chest.phase === "exploding" && chest.timer >= RUNE_EXPLOSION_TICKS) {
+    completeSecondBoss();
+  }
 }
 
 function jump() {
@@ -668,7 +738,7 @@ function updateBoss() {
     if (boss.deathTick >= deathDuration + BOSS_FADE_TICKS) {
       boss.phase = "defeated";
       if (game.world === 2) {
-        completeSecondBoss();
+        spawnVictoryChest();
         return;
       }
       const platform = boss.platform;
@@ -769,7 +839,7 @@ function createBringerPortals(boss, count) {
   const player = game.player;
   const portals = [{
     x: Math.max(24, Math.min(WIDTH - 24, player.x + player.w / 2)),
-    y: Math.max(BRINGER_SPELL_ANCHOR_Y + 8, player.y - 120),
+    y: Math.max(BRINGER_PORTAL_MIN_Y, player.y - BRINGER_PORTAL_PLAYER_OFFSET),
     timer: 0,
     targetsPlayer: true
   }];
@@ -789,7 +859,7 @@ function createBringerPortals(boss, count) {
     usedPlatforms.add(platform);
     portals.push({
       x: randomInt(platform.x + 16, platform.x + platform.w - 16),
-      y: Math.max(BRINGER_SPELL_ANCHOR_Y + 8, platform.y - 130),
+      y: Math.max(BRINGER_PORTAL_MIN_Y, platform.y - BRINGER_PORTAL_PLATFORM_OFFSET),
       timer: 0,
       targetsPlayer: false
     });
@@ -821,25 +891,47 @@ function updateBringer(boss, elapsed) {
   if (boss.shotTimer <= 0) {
     boss.shotTimer = elapsed < 20 * 60 ? 180 : 210;
   }
-  let portalAttackStarted = false;
+  let lightningStarted = false;
   for (const portal of boss.portals) {
     portal.timer++;
     if (portal.timer === BRINGER_PORTAL_WARNING) {
-      boss.rockets.push({ type: "smoke", x: portal.x - 24, y: portal.y + 16, w: 48, h: 64, vx: 0, vy: 4 });
-      portalAttackStarted = true;
+      const startY = portal.y + BRINGER_PORTAL_STRIKE_START_OFFSET;
+      const platform = game.platforms
+        .filter(candidate => portal.x >= candidate.x && portal.x <= candidate.x + candidate.w && candidate.y > startY)
+        .sort((a, b) => a.y - b.y)[0];
+      const endY = platform ? platform.y : HEIGHT;
+      boss.rockets.push({
+        type: "portal-strike",
+        x: portal.x - BRINGER_PORTAL_STRIKE_WIDTH / 2,
+        y: startY,
+        w: BRINGER_PORTAL_STRIKE_WIDTH,
+        h: Math.max(1, endY - startY),
+        timer: 0,
+        duration: BRINGER_PORTAL_STRIKE_DURATION
+      });
+      lightningStarted = true;
     }
   }
-  if (portalAttackStarted) playSound("blast");
+  if (lightningStarted) playSound("blast");
   boss.portals = boss.portals.filter(portal => portal.timer < BRINGER_PORTAL_WARNING + 50);
   const active = [];
-  for (const smoke of boss.rockets) {
-    smoke.x += smoke.vx;
-    smoke.y += smoke.vy;
-    if (overlapsSmoke(game.player, smoke)) {
+  for (const projectile of boss.rockets) {
+    if (projectile.type === "portal-strike") {
+      projectile.timer++;
+      if (overlaps(game.player, projectile)) {
+        endRun();
+        return;
+      }
+      if (projectile.timer < projectile.duration) active.push(projectile);
+      continue;
+    }
+    projectile.x += projectile.vx;
+    projectile.y += projectile.vy;
+    if (projectile.type === "smoke" && overlapsSmoke(game.player, projectile)) {
       endRun();
       return;
     }
-    if (smoke.x + smoke.w > 0 && smoke.y < HEIGHT) active.push(smoke);
+    if (projectile.x + projectile.w > 0 && projectile.y < HEIGHT) active.push(projectile);
   }
   boss.rockets = active;
 }
@@ -866,6 +958,10 @@ function updatePlayerAnimation(p, direction) {
 }
 
 function update() {
+  if (game.state === "finale") {
+    updateVictoryFinale();
+    return;
+  }
   if (game.state !== "playing") return;
   const p = game.player;
   const direction = Number(controls.right) - Number(controls.left);
@@ -931,6 +1027,10 @@ function update() {
       return;
     }
     updateBoss();
+  }
+  if (game.chest && game.chest.phase === "closed" && overlaps(p, game.chest)) {
+    beginVictoryFinale();
+    return;
   }
   if (game.state !== "playing") return;
   if (game.rift) {
@@ -1100,6 +1200,132 @@ function drawPlatform(platform) {
   ctx.restore();
 }
 
+function drawBringerPortalStrike(strike) {
+  const centerX = strike.x + strike.w / 2;
+  const segments = Math.max(2, Math.ceil(strike.h / 18));
+  const fade = Math.min(1, (strike.duration - strike.timer + 1) / 6);
+  const left = [];
+  const right = [];
+  for (let i = 0; i <= segments; i++) {
+    const progress = i / segments;
+    const y = strike.y + strike.h * progress;
+    const width = 6 + Math.sin(Math.min(1, progress * 1.5) * Math.PI / 2) * 6 +
+      Math.sin(progress * 7 + strike.timer * 0.18) * 2;
+    const drift = Math.sin(progress * 9 + strike.timer * 0.16) * 3;
+    left.push({ x: centerX - width + drift, y });
+    right.push({ x: centerX + width + drift, y });
+  }
+  function tracePlume() {
+    ctx.beginPath();
+    ctx.moveTo(left[0].x, left[0].y);
+    for (const point of left.slice(1)) ctx.lineTo(point.x, point.y);
+    for (const point of right.slice().reverse()) ctx.lineTo(point.x, point.y);
+    ctx.closePath();
+  }
+
+  ctx.save();
+  ctx.globalAlpha = fade;
+  const smoke = ctx.createLinearGradient(0, strike.y, 0, strike.y + strike.h);
+  smoke.addColorStop(0, "rgba(43, 31, 56, 0.72)");
+  smoke.addColorStop(0.18, "rgba(18, 15, 25, 0.88)");
+  smoke.addColorStop(0.78, "rgba(17, 14, 23, 0.8)");
+  smoke.addColorStop(1, "rgba(38, 27, 49, 0.58)");
+  tracePlume();
+  ctx.fillStyle = smoke;
+  ctx.fill();
+  ctx.lineJoin = "round";
+  ctx.shadowColor = "#21172d";
+  ctx.shadowBlur = 6;
+  ctx.strokeStyle = "rgba(62, 48, 76, 0.25)";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.shadowColor = "#100c17";
+  ctx.shadowBlur = 5;
+  for (let i = 0; i < 7; i++) {
+    const progress = (i * 0.17 + strike.timer / 48) % 1;
+    const y = strike.y + progress * strike.h;
+    const x = centerX + Math.sin(progress * 12 + strike.timer * 0.12) * 7;
+    ctx.globalAlpha = fade * 0.25;
+    ctx.fillStyle = i % 2 ? "#17121f" : "#211829";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 7 + i % 3 * 2, 10 + i % 2 * 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawVictoryChest(chest) {
+  const openProgress = chest.phase === "closed" ? 0 :
+    chest.phase === "opening" ? Math.min(1, chest.timer / CHEST_OPEN_TICKS) : 1;
+  const centerX = chest.x + chest.w / 2;
+  const runeY = chest.y - 36;
+
+  ctx.save();
+  if (openProgress > 0) {
+    const glow = ctx.createRadialGradient(centerX, runeY, 4, centerX, runeY, 74);
+    glow.addColorStop(0, "#e6b9ff88");
+    glow.addColorStop(1, "#b46aff00");
+    ctx.fillStyle = glow;
+    ctx.fillRect(centerX - 76, runeY - 76, 152, 152);
+  }
+
+  ctx.fillStyle = "#39231f";
+  ctx.fillRect(chest.x + 3, chest.y + 13, chest.w - 6, chest.h - 13);
+  ctx.fillStyle = "#9c552d";
+  ctx.fillRect(chest.x + 7, chest.y + 18, chest.w - 14, chest.h - 23);
+  ctx.fillStyle = "#d49a48";
+  ctx.fillRect(chest.x, chest.y + 15, chest.w, 5);
+  ctx.fillRect(chest.x + 7, chest.y + chest.h - 8, chest.w - 14, 4);
+  if (openProgress === 0) {
+    ctx.fillStyle = "#f4cf70";
+    ctx.fillRect(centerX - 4, chest.y + 22, 8, 12);
+  } else {
+    ctx.fillStyle = "#24192b";
+    ctx.fillRect(chest.x + 8, chest.y + 15, chest.w - 16, 8);
+  }
+
+  ctx.save();
+  ctx.translate(centerX, chest.y + 17);
+  ctx.rotate(-openProgress * 0.9);
+  ctx.fillStyle = "#5f3428";
+  ctx.fillRect(-chest.w / 2, -13, chest.w, 16);
+  ctx.fillStyle = "#b56b37";
+  ctx.fillRect(-chest.w / 2 + 5, -11, chest.w - 10, 8);
+  ctx.fillStyle = "#e2b453";
+  ctx.fillRect(-chest.w / 2, 1, chest.w, 4);
+  ctx.restore();
+  ctx.restore();
+
+  if (chest.phase !== "rune" && chest.phase !== "blinking" && chest.phase !== "exploding") return;
+  const progress = chest.phase === "exploding" ? chest.timer / RUNE_EXPLOSION_TICKS : 0;
+  const visible = chest.phase !== "blinking" || Math.floor(chest.timer / 6) % 2 === 0;
+  const size = 80 + progress * 56;
+  const frame = Math.floor(chest.timer / RUNE_FRAME_TICKS) % RUNE_FRAME_COUNT;
+  ctx.save();
+  if (visible || chest.phase === "exploding") {
+    ctx.globalAlpha = chest.phase === "exploding" ? 1 - progress : 1;
+    ctx.shadowColor = "#d6a1ff";
+    ctx.shadowBlur = 14;
+    ctx.drawImage(assets.arcaneRune, frame * 64, 0, 64, 64,
+      centerX - size / 2, runeY - size / 2, size, size);
+  }
+  if (chest.phase === "exploding") {
+    ctx.globalAlpha = 1 - progress;
+    ctx.fillStyle = "#fff2c2";
+    ctx.beginPath();
+    ctx.arc(centerX, runeY, progress * 32, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 12; i++) {
+      const angle = Math.PI * 2 * i / 12;
+      const distance = progress * (30 + (i % 3) * 12);
+      ctx.fillStyle = i % 2 ? "#e5aaff" : "#fff0a8";
+      ctx.fillRect(centerX + Math.cos(angle) * distance - 2,
+        runeY + Math.sin(angle) * distance - 2, 4, 4);
+    }
+  }
+  ctx.restore();
+}
+
 function draw() {
   drawBackground();
   if (!assetsReady) return;
@@ -1138,6 +1364,10 @@ function draw() {
   if (game.boss) {
     if (game.boss.phase !== "defeated") drawBoss(game.boss);
     for (const rocket of game.boss.rockets) {
+      if (rocket.type === "portal-strike") {
+        drawBringerPortalStrike(rocket);
+        continue;
+      }
       ctx.save();
       ctx.translate(rocket.x + rocket.w / 2, rocket.y + rocket.h / 2);
       if (rocket.type === "smoke") {
@@ -1169,6 +1399,7 @@ function draw() {
         93 * BRINGER_SPELL_RENDER_SCALE);
     }
   }
+  if (game.chest) drawVictoryChest(game.chest);
   const p = game.player;
   if (assetsReady) {
     const animation = animations[p.animation];
@@ -1197,7 +1428,7 @@ window.addEventListener("keydown", event => {
   const control = keyMap[event.code];
   if (!control) return;
   if (game.state !== "playing") {
-    if (game.state !== "dialogue" && levelSelect.hidden && event.code === "Space" && event.target.tagName !== "BUTTON") {
+    if (game.state !== "dialogue" && game.state !== "finale" && levelSelect.hidden && event.code === "Space" && event.target.tagName !== "BUTTON") {
       event.preventDefault();
       startRun();
     }
