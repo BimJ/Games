@@ -204,6 +204,7 @@ const SPEED = 4;
 const GRAVITY = 0.45;
 const JUMP = -10;
 const PLAYER_SIZE = 36;
+const PLAYER_FOOT_WIDTH = 12;
 const PLATFORM_TILE_SIZE = 32;
 const RIFT_FRAME_TICKS = 5;
 const RIFT_OPEN_FRAMES = 14;
@@ -967,11 +968,12 @@ function update() {
   const direction = Number(controls.right) - Number(controls.left);
   if (direction) p.facing = direction;
   const maxX = game.boss && game.boss.phase !== "defeated" ? BOSS_PLAYER_MAX_X : game.worldWidth - p.w;
+  const previousX = p.x;
   p.x = Math.max(0, Math.min(maxX, p.x + direction * SPEED));
   for (const platform of game.platforms) {
     if (overlaps(p, platform)) {
-      if (direction > 0) p.x = platform.x - p.w;
-      if (direction < 0) p.x = platform.x + platform.w;
+      if (direction > 0 && previousX + p.w <= platform.x) p.x = platform.x - p.w;
+      if (direction < 0 && previousX >= platform.x + platform.w) p.x = platform.x + platform.w;
     }
   }
   const previousY = p.y;
@@ -981,7 +983,9 @@ function update() {
   p.grounded = false;
   for (const platform of game.platforms) {
     if (!overlaps(p, platform)) continue;
-    if (p.vy >= 0 && previousY + p.h <= platform.y) {
+    const footX = p.x + (p.w - PLAYER_FOOT_WIDTH) / 2;
+    if (p.vy >= 0 && previousY + p.h <= platform.y &&
+      footX < platform.x + platform.w && footX + PLAYER_FOOT_WIDTH > platform.x) {
       p.y = platform.y - p.h;
       p.vy = 0;
       p.grounded = true;
