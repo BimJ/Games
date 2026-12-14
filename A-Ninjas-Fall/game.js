@@ -238,14 +238,15 @@ const BRINGER_MAX_PORTALS = 3;
 const BRINGER_PORTAL_MIN_Y = 64;
 const BRINGER_PORTAL_PLAYER_OFFSET = 180;
 const BRINGER_PORTAL_PLATFORM_OFFSET = 180;
-const BRINGER_PORTAL_STRIKE_START_OFFSET = 12;
-const BRINGER_PORTAL_STRIKE_WIDTH = 24;
-const BRINGER_PORTAL_STRIKE_DURATION = 24;
 const BRINGER_SMOKE_HITBOX_SCALE = 0.6;
 const BRINGER_SPELL_FRAME_TICKS = 5;
 const BRINGER_SPELL_RENDER_SCALE = 2;
 const BRINGER_SPELL_ANCHOR_X = 68 * BRINGER_SPELL_RENDER_SCALE;
 const BRINGER_SPELL_ANCHOR_Y = 44 * BRINGER_SPELL_RENDER_SCALE;
+const BRINGER_SPELL_SMOKE_Y = 53;
+const BRINGER_SPELL_SMOKE_HEIGHT = 93 - BRINGER_SPELL_SMOKE_Y;
+const BRINGER_SPELL_WARNING_FRAMES = 4;
+const bringerSmokePixels = new Map();
 const BRINGER_SCALE = 2.2;
 const LASER_WARNING = 4 * 60;
 const LASER_DURATION = 60;
@@ -868,6 +869,55 @@ function createBringerPortals(boss, count) {
   return portals;
 }
 
+function bringerPortalFrame(portal) {
+  if (portal.timer < BRINGER_PORTAL_WARNING) {
+    return Math.floor(portal.timer / BRINGER_SPELL_FRAME_TICKS) % BRINGER_SPELL_WARNING_FRAMES;
+  }
+  return BRINGER_SPELL_WARNING_FRAMES +
+    Math.floor((portal.timer - BRINGER_PORTAL_WARNING) / BRINGER_SPELL_FRAME_TICKS);
+}
+
+function bringerPortalSmoke(portal) {
+  const y = portal.y - BRINGER_SPELL_ANCHOR_Y + BRINGER_SPELL_SMOKE_Y * BRINGER_SPELL_RENDER_SCALE;
+  const platform = game.platforms
+    .filter(candidate => portal.x >= candidate.x && portal.x <= candidate.x + candidate.w && candidate.y > y)
+    .sort((a, b) => a.y - b.y)[0];
+  return {
+    x: portal.x - BRINGER_SPELL_ANCHOR_X,
+    y,
+    w: 140 * BRINGER_SPELL_RENDER_SCALE,
+    h: (platform ? platform.y : HEIGHT) - y
+  };
+}
+
+function overlapsBringerPortalSmoke(player, portal, frame) {
+  if (frame < BRINGER_SPELL_WARNING_FRAMES || frame >= BRINGER_SPELL_FRAME_COUNT) return false;
+  const smoke = bringerPortalSmoke(portal);
+  if (!overlaps(player, smoke)) return false;
+  // Use the same sprite pixels and scaling as the visible smoke.
+  if (!bringerSmokePixels.has(frame)) {
+    const mask = document.createElement("canvas");
+    mask.width = 140;
+    mask.height = BRINGER_SPELL_SMOKE_HEIGHT;
+    const maskContext = mask.getContext("2d", { willReadFrequently: true });
+    maskContext.drawImage(assets[`bringerSpell${frame + 1}`],
+      0, BRINGER_SPELL_SMOKE_Y, 140, BRINGER_SPELL_SMOKE_HEIGHT, 0, 0, 140, BRINGER_SPELL_SMOKE_HEIGHT);
+    bringerSmokePixels.set(frame, maskContext.getImageData(0, 0, mask.width, mask.height).data);
+  }
+  const pixels = bringerSmokePixels.get(frame);
+  const minX = Math.max(0, Math.floor((player.x - smoke.x) / BRINGER_SPELL_RENDER_SCALE));
+  const maxX = Math.min(140, Math.ceil((player.x + player.w - smoke.x) / BRINGER_SPELL_RENDER_SCALE));
+  const minY = Math.max(0, Math.floor((player.y - smoke.y) / smoke.h * BRINGER_SPELL_SMOKE_HEIGHT));
+  const maxY = Math.min(BRINGER_SPELL_SMOKE_HEIGHT,
+    Math.ceil((player.y + player.h - smoke.y) / smoke.h * BRINGER_SPELL_SMOKE_HEIGHT));
+  for (let y = minY; y < maxY; y++) {
+    for (let x = minX; x < maxX; x++) {
+      if (pixels[(y * 140 + x) * 4 + 3] >= 60) return true;
+    }
+  }
+  return false;
+}
+
 function updateBringer(boss, elapsed) {
   if (elapsed === 20 * 60) {
     setMusic("laser");
@@ -892,40 +942,21 @@ function updateBringer(boss, elapsed) {
   if (boss.shotTimer <= 0) {
     boss.shotTimer = elapsed < 20 * 60 ? 180 : 210;
   }
-  let lightningStarted = false;
+  let portalAttackStarted = false;
   for (const portal of boss.portals) {
     portal.timer++;
     if (portal.timer === BRINGER_PORTAL_WARNING) {
-      const startY = portal.y + BRINGER_PORTAL_STRIKE_START_OFFSET;
-      const platform = game.platforms
-        .filter(candidate => portal.x >= candidate.x && portal.x <= candidate.x + candidate.w && candidate.y > startY)
-        .sort((a, b) => a.y - b.y)[0];
-      const endY = platform ? platform.y : HEIGHT;
-      boss.rockets.push({
-        type: "portal-strike",
-        x: portal.x - BRINGER_PORTAL_STRIKE_WIDTH / 2,
-        y: startY,
-        w: BRINGER_PORTAL_STRIKE_WIDTH,
-        h: Math.max(1, endY - startY),
-        timer: 0,
-        duration: BRINGER_PORTAL_STRIKE_DURATION
-      });
-      lightningStarted = true;
+      portalAttackStarted = true;
+    }
+    if (overlapsBringerPortalSmoke(game.player, portal, bringerPortalFrame(portal))) {
+      endRun();
+      return;
     }
   }
-  if (lightningStarted) playSound("blast");
-  boss.portals = boss.portals.filter(portal => portal.timer < BRINGER_PORTAL_WARNING + 50);
+  if (portalAttackStarted) playSound("blast");
+  boss.portals = boss.portals.filter(portal => bringerPortalFrame(portal) < BRINGER_SPELL_FRAME_COUNT);
   const active = [];
   for (const projectile of boss.rockets) {
-    if (projectile.type === "portal-strike") {
-      projectile.timer++;
-      if (overlaps(game.player, projectile)) {
-        endRun();
-        return;
-      }
-      if (projectile.timer < projectile.duration) active.push(projectile);
-      continue;
-    }
     projectile.x += projectile.vx;
     projectile.y += projectile.vy;
     if (projectile.type === "smoke" && overlapsSmoke(game.player, projectile)) {
@@ -1204,60 +1235,6 @@ function drawPlatform(platform) {
   ctx.restore();
 }
 
-function drawBringerPortalStrike(strike) {
-  const centerX = strike.x + strike.w / 2;
-  const segments = Math.max(2, Math.ceil(strike.h / 18));
-  const fade = Math.min(1, (strike.duration - strike.timer + 1) / 6);
-  const left = [];
-  const right = [];
-  for (let i = 0; i <= segments; i++) {
-    const progress = i / segments;
-    const y = strike.y + strike.h * progress;
-    const width = 6 + Math.sin(Math.min(1, progress * 1.5) * Math.PI / 2) * 6 +
-      Math.sin(progress * 7 + strike.timer * 0.18) * 2;
-    const drift = Math.sin(progress * 9 + strike.timer * 0.16) * 3;
-    left.push({ x: centerX - width + drift, y });
-    right.push({ x: centerX + width + drift, y });
-  }
-  function tracePlume() {
-    ctx.beginPath();
-    ctx.moveTo(left[0].x, left[0].y);
-    for (const point of left.slice(1)) ctx.lineTo(point.x, point.y);
-    for (const point of right.slice().reverse()) ctx.lineTo(point.x, point.y);
-    ctx.closePath();
-  }
-
-  ctx.save();
-  ctx.globalAlpha = fade;
-  const smoke = ctx.createLinearGradient(0, strike.y, 0, strike.y + strike.h);
-  smoke.addColorStop(0, "rgba(43, 31, 56, 0.72)");
-  smoke.addColorStop(0.18, "rgba(18, 15, 25, 0.88)");
-  smoke.addColorStop(0.78, "rgba(17, 14, 23, 0.8)");
-  smoke.addColorStop(1, "rgba(38, 27, 49, 0.58)");
-  tracePlume();
-  ctx.fillStyle = smoke;
-  ctx.fill();
-  ctx.lineJoin = "round";
-  ctx.shadowColor = "#21172d";
-  ctx.shadowBlur = 6;
-  ctx.strokeStyle = "rgba(62, 48, 76, 0.25)";
-  ctx.lineWidth = 4;
-  ctx.stroke();
-  ctx.shadowColor = "#100c17";
-  ctx.shadowBlur = 5;
-  for (let i = 0; i < 7; i++) {
-    const progress = (i * 0.17 + strike.timer / 48) % 1;
-    const y = strike.y + progress * strike.h;
-    const x = centerX + Math.sin(progress * 12 + strike.timer * 0.12) * 7;
-    ctx.globalAlpha = fade * 0.25;
-    ctx.fillStyle = i % 2 ? "#17121f" : "#211829";
-    ctx.beginPath();
-    ctx.ellipse(x, y, 7 + i % 3 * 2, 10 + i % 2 * 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
 function drawVictoryChest(chest) {
   const openProgress = chest.phase === "closed" ? 0 :
     chest.phase === "opening" ? Math.min(1, chest.timer / CHEST_OPEN_TICKS) : 1;
@@ -1368,10 +1345,6 @@ function draw() {
   if (game.boss) {
     if (game.boss.phase !== "defeated") drawBoss(game.boss);
     for (const rocket of game.boss.rockets) {
-      if (rocket.type === "portal-strike") {
-        drawBringerPortalStrike(rocket);
-        continue;
-      }
       ctx.save();
       ctx.translate(rocket.x + rocket.w / 2, rocket.y + rocket.h / 2);
       if (rocket.type === "smoke") {
@@ -1394,13 +1367,14 @@ function draw() {
     }
     if (game.boss.laser) drawLaser(game.boss.laser);
     for (const portal of game.boss.portals) {
-      const frame = Math.min(BRINGER_SPELL_FRAME_COUNT - 1,
-        Math.floor(portal.timer / BRINGER_SPELL_FRAME_TICKS));
-      ctx.drawImage(assets[`bringerSpell${frame + 1}`],
-        portal.x - BRINGER_SPELL_ANCHOR_X,
-        portal.y - BRINGER_SPELL_ANCHOR_Y,
-        140 * BRINGER_SPELL_RENDER_SCALE,
-        93 * BRINGER_SPELL_RENDER_SCALE);
+      const frame = bringerPortalFrame(portal);
+      const image = assets[`bringerSpell${frame + 1}`];
+      const smoke = bringerPortalSmoke(portal);
+      ctx.drawImage(image, 0, 0, 140, BRINGER_SPELL_SMOKE_Y,
+        smoke.x, portal.y - BRINGER_SPELL_ANCHOR_Y,
+        smoke.w, BRINGER_SPELL_SMOKE_Y * BRINGER_SPELL_RENDER_SCALE);
+      ctx.drawImage(image, 0, BRINGER_SPELL_SMOKE_Y, 140, BRINGER_SPELL_SMOKE_HEIGHT,
+        smoke.x, smoke.y, smoke.w, smoke.h);
     }
   }
   if (game.chest) drawVictoryChest(game.chest);
