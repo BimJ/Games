@@ -227,6 +227,7 @@ const BRINGER_FRAME_TICKS = 6;
 const BRINGER_DEATH_FRAMES = 10;
 const BRINGER_PORTAL_WARNING = 90;
 const BRINGER_MAX_PORTALS = 3;
+const BRINGER_SMOKE_HITBOX_SCALE = 0.6;
 const BRINGER_SPELL_FRAME_TICKS = 5;
 const BRINGER_SPELL_RENDER_SCALE = 2;
 const BRINGER_SPELL_ANCHOR_X = 68 * BRINGER_SPELL_RENDER_SCALE;
@@ -280,16 +281,20 @@ function overlapsTriangle(rect, triangle) {
 }
 
 function overlapsSmoke(player, smoke) {
+  const width = smoke.w * BRINGER_SMOKE_HITBOX_SCALE;
+  const height = smoke.h * BRINGER_SMOKE_HITBOX_SCALE;
+  const x = smoke.x + (smoke.w - width) / 2;
+  const y = smoke.y + (smoke.h - height) / 2;
   const triangle = smoke.vy
     ? [
-      { x: smoke.x + smoke.w / 2, y: smoke.y },
-      { x: smoke.x + smoke.w, y: smoke.y + smoke.h },
-      { x: smoke.x, y: smoke.y + smoke.h }
+      { x: x + width / 2, y },
+      { x: x + width, y: y + height },
+      { x, y: y + height }
     ]
     : [
-      { x: smoke.x, y: smoke.y + smoke.h / 2 },
-      { x: smoke.x + smoke.w, y: smoke.y },
-      { x: smoke.x + smoke.w, y: smoke.y + smoke.h }
+      { x, y: y + height / 2 },
+      { x: x + width, y },
+      { x: x + width, y: y + height }
     ];
   return overlapsTriangle(player, triangle);
 }
