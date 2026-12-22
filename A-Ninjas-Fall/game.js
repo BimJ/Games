@@ -204,7 +204,8 @@ const SPEED = 4;
 const GRAVITY = 0.45;
 const JUMP = -10;
 const PLAYER_SIZE = 36;
-const PLAYER_FOOT_WIDTH = 12;
+const PLAYER_FOOT_WIDTH = 24;
+const PLAYER_HITBOX_WIDTH = 28;
 const PLATFORM_TILE_SIZE = 32;
 const RIFT_FRAME_TICKS = 5;
 const RIFT_OPEN_FRAMES = 14;
@@ -213,7 +214,7 @@ const BOSS_X = 550;
 const BOSS_SCALE = 8 / 3;
 const BOSS_IMAGE_Y = 322 - 68 * BOSS_SCALE;
 const BOSS_FRONT_X = BOSS_X - 23 * BOSS_SCALE;
-const BOSS_PLAYER_MAX_X = BOSS_FRONT_X - PLAYER_SIZE;
+const BOSS_PLAYER_MAX_X = BOSS_FRONT_X - PLAYER_SIZE / 2 - PLAYER_HITBOX_WIDTH / 2;
 const STEP = 1000 / 60;
 const BOSS_DURATION = 60 * 60;
 const BOSS_DEATH_FRAMES = 14;
@@ -272,6 +273,20 @@ function shuffle(items) {
 
 function overlaps(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function orbHitbox(orb) {
+  const length = orb.w * 0.75;
+  const thickness = orb.h * 0.5;
+  const angle = Math.atan2(orb.vy, orb.vx);
+  const w = length * Math.abs(Math.cos(angle)) + thickness * Math.abs(Math.sin(angle));
+  const h = length * Math.abs(Math.sin(angle)) + thickness * Math.abs(Math.cos(angle));
+  return {
+    x: orb.x + (orb.w - w) / 2,
+    y: orb.y + (orb.h - h) / 2,
+    w,
+    h
+  };
 }
 
 function overlapsTriangle(rect, triangle) {
@@ -378,7 +393,7 @@ function generateLevel() {
     return makeHazard(p, type);
   });
   game.worldWidth = platforms[platforms.length - 1].x + platforms[platforms.length - 1].w;
-  game.player = { x: 30, y: 292 - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
+  game.player = { x: 30 + (PLAYER_SIZE - PLAYER_HITBOX_WIDTH) / 2, y: 292 - PLAYER_SIZE, w: PLAYER_HITBOX_WIDTH, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
   updateHud();
 }
 
@@ -408,33 +423,38 @@ function generateClimbingLevel() {
     const type = ["enemy", "ball", "bat"][randomInt(0, 2)];
     return makeHazard(platforms[index], type);
   });
-  game.player = { x: platforms[0].x + 14, y: platforms[0].y - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
+  game.player = { x: platforms[0].x + 14 + (PLAYER_SIZE - PLAYER_HITBOX_WIDTH) / 2, y: platforms[0].y - PLAYER_SIZE, w: PLAYER_HITBOX_WIDTH, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
   game.cameraY = game.worldHeight - HEIGHT;
   updateHud();
 }
 
 function generateBossLevel() {
   const floating = [];
+  const heights = shuffle([216, 232, 248, 264]);
   let x = randomInt(0, 4);
   for (let i = 0; i < 4; i++) {
     const width = randomInt(64, 68);
-    const y = i % 2 === 0 ? randomInt(232, 250) : randomInt(214, 232);
+    const y = heights[i] + randomInt(-5, 5);
     floating.push({ x, y, w: width, h: 16 });
     x += width + randomInt(45, 55);
   }
-  const ground = floating.slice(0, 3).map(platform => ({
-    x: platform.x,
-    y: 330,
-    w: 64,
-    h: 60
-  }));
+  const ground = floating.slice(0, -1).map((platform, index) => {
+    const gap = floating[index + 1].x - (platform.x + platform.w);
+    const width = 32;
+    return {
+      x: platform.x + platform.w + Math.floor((gap - width) / 2),
+      y: 330,
+      w: width,
+      h: 60
+    };
+  });
   const bossPlatform = { x: WIDTH - 148, y: 330, w: 148, h: 60 };
   game.platforms = [...ground, bossPlatform, ...floating];
   game.items = [];
   game.hazards = [];
   game.rift = null;
   game.worldWidth = WIDTH;
-  game.player = { x: floating[0].x + (floating[0].w - PLAYER_SIZE) / 2, y: floating[0].y - PLAYER_SIZE, w: PLAYER_SIZE, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
+  game.player = { x: floating[0].x + (floating[0].w - PLAYER_HITBOX_WIDTH) / 2, y: floating[0].y - PLAYER_SIZE, w: PLAYER_HITBOX_WIDTH, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
   game.boss = { remaining: BOSS_DURATION, shotTimer: 120, shotAnimation: 0, rockets: [], dialogueShown: false, laser: null, wallVolley: null, phase: "alive", deathTick: 0, platform: bossPlatform, portals: [], portalVolleyCount: 0 };
   updateHud();
 }
@@ -817,7 +837,8 @@ function updateBoss() {
     rocket.x += rocket.vx;
     rocket.y += rocket.vy;
     if (boss.laser && boss.laser.timer > 0 && overlaps(rocket, visibleCover(boss.laser))) continue;
-    if (overlaps(game.player, rocket)) {
+    const hitbox = rocket.type === "orb" ? orbHitbox(rocket) : rocket;
+    if (overlaps(game.player, hitbox)) {
       endRun();
       return;
     }
