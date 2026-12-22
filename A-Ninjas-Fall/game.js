@@ -401,13 +401,20 @@ function generateClimbingLevel() {
   game.worldWidth = WIDTH;
   game.worldHeight = 1200;
   const platforms = [{ x: 16, y: game.worldHeight - 68, w: 160, h: 16 }];
-  const lanes = [16, 222, 428];
   for (let i = 1; i <= 11; i++) {
-    const lane = i % 4 <= 2 ? i % 4 : 1;
+    const previous = platforms[i - 1];
+    const width = randomInt(3, 5) * PLATFORM_TILE_SIZE;
+    const gap = randomInt(48, 56);
+    const leftX = previous.x - gap - width;
+    const rightX = previous.x + previous.w + gap;
+    const choices = [];
+    if (leftX >= 16) choices.push(leftX);
+    if (rightX + width <= WIDTH - 16) choices.push(rightX);
+    if (!choices.length) throw new Error("No reachable position is available for a climbing platform.");
     platforms.push({
-      x: lanes[lane] + randomInt(0, 10),
-      y: platforms[i - 1].y - randomInt(72, 80),
-      w: randomInt(4, 5) * PLATFORM_TILE_SIZE,
+      x: choices[randomInt(0, choices.length - 1)],
+      y: previous.y - randomInt(72, 80),
+      w: width,
       h: 16
     });
   }
