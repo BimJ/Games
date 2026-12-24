@@ -10,6 +10,7 @@ const levelSelectButton = document.getElementById("level-select-button");
 const levelBackButton = document.getElementById("level-back-button");
 const bossButton = document.getElementById("boss-button");
 const levelTwoButton = document.getElementById("level-two-button");
+const levelThreeButton = document.getElementById("level-three-button");
 const bossTwoButton = document.getElementById("boss-two-button");
 const bossDialog = document.getElementById("boss-dialog");
 const dialogContinue = document.getElementById("dialog-continue");
@@ -156,6 +157,14 @@ const assetPaths = {
   projectile: "assets/golem-projectile.png",
   laser: "assets/golem-laser.png",
   tiles: "assets/swamp-tiles.png",
+  greenTiles: "assets/green-level/decor_free_tile_set.png",
+  woodsSky: "assets/green-level/woods/sky.png",
+  woodsFirst: "assets/green-level/woods/woods-first.png",
+  woodsSecond: "assets/green-level/woods/woods-second.png",
+  woodsThird: "assets/green-level/woods/woods-third.png",
+  woodsFourth: "assets/green-level/woods/woods-fourth.png",
+  woodsBush: "assets/green-level/woods/bush-background.png",
+  woodsVines: "assets/green-level/woods/vines.png",
   background2: "assets/swamp-background-2.png",
   background3: "assets/swamp-background-3.png",
   background4: "assets/swamp-background-4.png",
@@ -176,11 +185,20 @@ const assetPaths = {
   riftIdle: "assets/rift/idle.png",
   arcaneRune: "assets/rift/arcane-rune-circle.png"
 };
+const levelThreeSpriteSequences = {
+  ratMove: { prefix: "assets/green-level/rat/move_animation", frames: 7 },
+  larvaMove: { prefix: "assets/green-level/larva/move_animation", frames: 5 },
+  larvaAttack: { prefix: "assets/green-level/larva/attack_animation", frames: 12 },
+  chimeraMove: { prefix: "assets/green-level/chimera/move_animations", frames: 6 },
+  chimeraFly: { prefix: "assets/green-level/chimera/fly&land_animations", frames: 12 }
+};
 const bringerSpellAssetPaths = Array.from({ length: BRINGER_SPELL_FRAME_COUNT }, (_, index) =>
   `assets/bringer-spell/Bringer-of-Death_Spell_${index + 1}.png`);
 const assetEntries = [
   ...Object.entries(assetPaths),
-  ...bringerSpellAssetPaths.map((path, index) => [`bringerSpell${index + 1}`, path])
+  ...bringerSpellAssetPaths.map((path, index) => [`bringerSpell${index + 1}`, path]),
+  ...Object.entries(levelThreeSpriteSequences).flatMap(([sequence, { prefix, frames }]) =>
+    Array.from({ length: frames }, (_, index) => [`${sequence}${index + 1}`, `${prefix}${index + 1}.png`]))
 ];
 const assets = {};
 let assetsReady = false;
@@ -195,6 +213,7 @@ for (const [name, path] of assetEntries) {
       startButton.disabled = false;
       bossButton.disabled = false;
       levelTwoButton.disabled = false;
+      levelThreeButton.disabled = false;
       bossTwoButton.disabled = false;
       assetStatus.hidden = true;
     }
@@ -218,6 +237,33 @@ const hazardAnimations = {
   bat: { asset: "bat", frameWidth: 87, frames: 11, speed: 100, x: 13, y: 15, w: 69, h: 57 },
   ball: { asset: "rat", frameWidth: 70, frames: 8, speed: 100, x: 2, y: 24, w: 61, h: 22 },
   slime: { asset: "slime", frameWidth: 156, frames: 6, speed: 140, x: 53, y: 67, w: 41, h: 21 }
+};
+const hazardHitboxes = {
+  rat3: { x: 2, y: 16, w: 28, h: 16 },
+  larva: { x: 0, y: 9, w: 32, h: 23 },
+  bat: { x: -8, y: 0, w: 48, h: 32 },
+  ball: { x: -8, y: 1, w: 48, h: 30 },
+  slime: { x: -7, y: 1, w: 45, h: 30 },
+  mimicWalk: {
+    right: { x: -5, y: -8, w: 57, h: 42 },
+    left: { x: -20, y: -8, w: 57, h: 42 }
+  },
+  mimicTransform: {
+    right: { x: -16, y: -5, w: 57, h: 39 },
+    left: { x: -10, y: -5, w: 58, h: 39 }
+  },
+  mimicClosed: {
+    right: { x: -1, y: 10, w: 38, h: 24 },
+    left: { x: -5, y: 10, w: 38, h: 24 }
+  },
+  chimeraWalk: {
+    right: { x: 11, y: 8, w: 37, h: 24 },
+    left: { x: 16, y: 8, w: 37, h: 24 }
+  },
+  chimeraFly: {
+    right: { x: 10, y: 1, w: 38, h: 31 },
+    left: { x: 16, y: 1, w: 38, h: 31 }
+  }
 };
 const MIMIC_TRANSFORM_FRAMES = 7;
 const MIMIC_OPENING_FRAMES = 6;
@@ -303,6 +349,24 @@ function overlaps(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+function hazardCollisionBox(hazard) {
+  let hitbox = hazardHitboxes[hazard.type];
+  if (hazard.type === "enemy") {
+    const state = hazard.mimicState === "disguised" ? "mimicClosed" :
+      hazard.mimicState.startsWith("transform-") ? "mimicTransform" : "mimicWalk";
+    hitbox = hazardHitboxes[state][hazard.facing < 0 ? "left" : "right"];
+  } else if (hazard.type === "chimera") {
+    const state = hazard.mode === "walking" ? "chimeraWalk" : "chimeraFly";
+    hitbox = hazardHitboxes[state][hazard.vx < 0 ? "left" : "right"];
+  }
+  return hitbox ? {
+    x: hazard.x + hitbox.x,
+    y: hazard.y + hitbox.y,
+    w: hitbox.w,
+    h: hitbox.h
+  } : hazard;
+}
+
 function orbHitbox(orb) {
   const length = orb.w * 0.75;
   const thickness = orb.h * 0.5;
@@ -363,17 +427,21 @@ function difficulty() {
 }
 
 function makeHazard(p, type) {
-  const speed = type === "ball" ? 1.1 : type === "bat" ? 1 : 0.65;
-  const min = type === "bat" ? p.x - 2 * PLATFORM_TILE_SIZE : p.x + (type === "slime" ? 0 : 4);
-  const max = type === "bat" ? p.x + p.w - 32 + 2 * PLATFORM_TILE_SIZE : p.x + p.w - 32 - (type === "slime" ? 0 : 4);
-  const x = type === "slime" ? (randomInt(0, 1) ? min : max) : p.x + (p.w - 32) / 2;
+  const speed = type === "ball" ? 1.1 : type === "bat" ? 1 :
+    type === "rat3" ? 1.55 : type === "larva" ? 0.5 : type === "chimera" ? 0.7 : 0.65;
+  const width = type === "chimera" ? 64 : 32;
+  const min = type === "bat" ? p.x - 2 * PLATFORM_TILE_SIZE :
+    type === "chimera" ? p.x : p.x + (type === "slime" ? 0 : 4);
+  const max = type === "bat" ? p.x + p.w - 32 + 2 * PLATFORM_TILE_SIZE :
+    type === "chimera" ? p.x + p.w - width : p.x + p.w - 32 - (type === "slime" ? 0 : 4);
+  const x = type === "slime" ? (randomInt(0, 1) ? min : max) : p.x + (p.w - width) / 2;
   const direction = type === "slime" && x === max ? -1 : 1;
   const hazard = {
     type,
     platform: p,
     x,
     y: p.y - (type === "bat" ? 86 : 32),
-    w: 32,
+    w: width,
     h: 32,
     min,
     max,
@@ -386,6 +454,21 @@ function makeHazard(p, type) {
     hazard.transformTick = 0;
     hazard.transformTimer = 0;
     hazard.walkVx = hazard.vx;
+  } else if (type === "larva") {
+    hazard.mode = "moving";
+    hazard.modeTimer = randomInt(150, 230);
+    hazard.baseSpeed = speed * difficulty();
+  } else if (type === "chimera") {
+    hazard.mode = "walking";
+    hazard.modeTimer = randomInt(100, 160);
+    hazard.baseSpeed = speed * difficulty();
+    hazard.walkMin = min;
+    hazard.walkMax = max;
+    hazard.flyTarget = x;
+    hazard.flyOrigin = x;
+    hazard.flyDistance = 0;
+    hazard.flyTravelled = 0;
+    hazard.landingTick = 0;
   }
   return hazard;
 }
@@ -432,6 +515,67 @@ function updateMimic(hazard) {
   }
 }
 
+function updateLarva(hazard) {
+  movePatrollingHazard(hazard);
+  hazard.modeTimer--;
+  if (hazard.modeTimer > 0) return;
+  if (hazard.mode === "moving") {
+    hazard.mode = "rolling";
+    hazard.modeTimer = 36;
+    hazard.vx = Math.sign(hazard.vx || 1) * hazard.baseSpeed * 2.8;
+  } else {
+    hazard.mode = "moving";
+    hazard.modeTimer = randomInt(150, 230);
+    hazard.vx = Math.sign(hazard.vx || 1) * hazard.baseSpeed;
+  }
+}
+
+function updateChimera(hazard) {
+  if (hazard.mode === "walking") {
+    movePatrollingHazard(hazard);
+    hazard.modeTimer--;
+    if (hazard.modeTimer <= 0) {
+      hazard.mode = "flying";
+      hazard.flyOrigin = hazard.x;
+      hazard.flyTarget = hazard.vx > 0 ?
+        hazard.platform.x + hazard.platform.w + 4 * PLATFORM_TILE_SIZE - hazard.w / 2 :
+        hazard.platform.x - 4 * PLATFORM_TILE_SIZE - hazard.w / 2;
+      hazard.flyDistance = Math.abs(hazard.flyTarget - hazard.flyOrigin);
+      hazard.flyTravelled = 0;
+      hazard.flightDirection = Math.sign(hazard.vx || 1);
+      hazard.vx = hazard.flightDirection * hazard.baseSpeed * 2.5;
+    }
+    return;
+  }
+  if (hazard.mode === "landing") {
+    hazard.landingTick++;
+    hazard.y = hazard.platform.y - hazard.h - (8 - hazard.landingTick) * 2;
+    if (hazard.landingTick >= 8) {
+      hazard.mode = "walking";
+      hazard.y = hazard.platform.y - hazard.h;
+      hazard.x = Math.max(hazard.walkMin, Math.min(hazard.walkMax, hazard.x));
+      hazard.vx = hazard.flightDirection * hazard.baseSpeed;
+      hazard.modeTimer = randomInt(100, 160);
+    }
+    return;
+  }
+  hazard.x += hazard.vx;
+  hazard.flyTravelled += Math.abs(hazard.vx);
+  if (!hazard.returning && hazard.flyTravelled >= hazard.flyDistance) {
+    hazard.returning = true;
+    hazard.vx *= -1;
+  }
+  if (hazard.returning && hazard.flyTravelled >= hazard.flyDistance * 2) {
+    hazard.x = hazard.flyOrigin;
+    hazard.mode = "landing";
+    hazard.landingTick = 0;
+    hazard.returning = false;
+    return;
+  }
+  const flightProgress = Math.min(1, hazard.flyTravelled / (hazard.flyDistance * 2));
+  hazard.y = hazard.platform.y - hazard.h - Math.sin(flightProgress * Math.PI) * 40;
+}
+
 function generateLevel() {
   game.boss = null;
   game.chest = null;
@@ -447,7 +591,7 @@ function generateLevel() {
     return;
   }
   if (game.world === 3) {
-    generatePlaceholderLevel();
+    generateWorldThreeLevel();
     return;
   }
   if (game.level === 6) {
@@ -560,21 +704,52 @@ function generateBossLevel() {
   updateHud();
 }
 
-function generatePlaceholderLevel() {
-  const platform = { x: 64, y: HEIGHT - 60, w: WIDTH - 128, h: 28 };
-  game.worldWidth = WIDTH;
+function generateWorldThreeLevel() {
+  const hazardTypes = new Map([
+    [2, "rat3"],
+    [4, "larva"],
+    [6, "chimera"],
+    [7, "rat3"],
+    [9, "larva"],
+    [10, "chimera"]
+  ]);
+  const ratPlatforms = new Set([...hazardTypes]
+    .filter(([, type]) => type === "rat3")
+    .map(([index]) => index));
+  const platforms = [];
+  const elevationSteps = [-56, -40, -24, 24, 40, 56];
+  for (let index = 0; index < 12; index++) {
+    const previous = platforms[index - 1];
+    const heightChoices = previous ?
+      elevationSteps.map(step => previous.y + step).filter(y => y >= 160 && y <= 292) :
+      [292];
+    const y = heightChoices[randomInt(0, heightChoices.length - 1)];
+    const minWidthTiles = index === 0 || ratPlatforms.has(index) ? 5 : 3;
+    const width = randomInt(minWidthTiles, 6) * PLATFORM_TILE_SIZE;
+    platforms.push({
+      x: previous ? previous.x + previous.w + randomInt(2, 3) * PLATFORM_TILE_SIZE : 0,
+      y,
+      w: width,
+      h: 32
+    });
+  }
+  game.worldWidth = platforms[platforms.length - 1].x + platforms[platforms.length - 1].w;
   game.worldHeight = HEIGHT;
-  game.platforms = [platform];
-  game.items = [];
-  game.hazards = [];
+  game.platforms = platforms;
+  game.items = [1, 5, 8].map(index => {
+    const platform = platforms[index];
+    return { x: platform.x + platform.w / 2 - 10, y: platform.y - 48, w: 20, h: 20, collected: false };
+  });
+  game.hazards = [...hazardTypes].map(([index, type]) => makeHazard(platforms[index], type));
   game.boss = null;
-  game.rift = null;
   game.chest = null;
+  game.rift = null;
   game.camera = 0;
   game.cameraY = 0;
+  const start = platforms[0];
   game.player = {
-    x: platform.x + 48,
-    y: platform.y - PLAYER_SIZE,
+    x: start.x + 30,
+    y: start.y - PLAYER_SIZE,
     w: PLAYER_HITBOX_WIDTH,
     h: PLAYER_SIZE,
     vy: 0,
@@ -600,7 +775,7 @@ function updateHud() {
   }
   scoreLabel.textContent = String(game.score).padStart(4, "0");
   levelLabel.textContent = levelName();
-  document.getElementById("game-tip").textContent = game.world === 3 ? "✳  TO BE CONTINUED." : game.chest ?
+  document.getElementById("game-tip").textContent = game.world === 3 ? "✳  COLLECT RUNES. EVADE THE HIVE CREATURES. FIND THE RIFT." : game.chest ?
     "✳  THE BRINGER HAS FALLEN. FIND THE CHEST." :
     game.boss ?
       game.boss.phase === "alive" ? (game.world === 2 ? "✳  DODGE THE SMOKE AND PORTAL STRIKES." : "✳  DODGE ROCKETS AND COLLECT POTIONS TO SURVIVE LASERS.") : (game.world === 2 ? "✳  THE BOSS IS DEFEATED." : "✳  THE BOSS IS DEFEATED. FIND THE RIFT.") :
@@ -610,9 +785,7 @@ function updateHud() {
 
 function updateRiftStatus() {
   let status = "RIFT CLOSED";
-  if (game.world === 3) {
-    status = "TO BE CONTINUED";
-  } else if (game.rift) {
+  if (game.rift) {
     const opening = game.rift.tick < RIFT_OPEN_FRAMES * RIFT_FRAME_TICKS;
     const horizontal = game.rift.x + game.rift.w / 2 - (game.player.x + game.player.w / 2);
     let direction = horizontal < 0 ? "←" : "→";
@@ -1248,8 +1421,10 @@ function update() {
   }
   for (const hazard of game.hazards) {
     if (hazard.type === "enemy") updateMimic(hazard);
+    else if (hazard.type === "larva") updateLarva(hazard);
+    else if (hazard.type === "chimera") updateChimera(hazard);
     else movePatrollingHazard(hazard);
-    if (overlaps(p, hazard)) {
+    if (overlaps(p, hazardCollisionBox(hazard))) {
       endRun();
       return;
     }
@@ -1289,6 +1464,24 @@ function update() {
 }
 
 function drawBackground() {
+  if (game.world === 3) {
+    if (!assetsReady) {
+      ctx.fillStyle = "#183a31";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      return;
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(assets.woodsSky, 0, 0, WIDTH, HEIGHT);
+    drawForestLayer(assets.woodsFirst, 0.08);
+    drawForestLayer(assets.woodsSecond, 0.13);
+    drawForestLayer(assets.woodsThird, 0.19);
+    drawForestLayer(assets.woodsFourth, 0.25);
+    drawForestLayer(assets.woodsBush, 0.3);
+    drawForestLayer(assets.woodsVines, 0.35);
+    ctx.restore();
+    return;
+  }
   const gradient = ctx.createLinearGradient(0, 0, 0, HEIGHT);
   gradient.addColorStop(0, "#211d31");
   gradient.addColorStop(1, "#3a2d49");
@@ -1335,6 +1528,22 @@ function drawBackground() {
         ctx.restore();
       }
     }
+    ctx.restore();
+  }
+}
+
+function drawForestLayer(image, speed) {
+  const offset = (game.camera * speed) % WIDTH;
+  for (let tile = -1; tile <= 1; tile++) {
+    const x = tile * WIDTH - offset;
+    ctx.save();
+    if (tile % 2 !== 0) {
+      ctx.translate(x + WIDTH, 0);
+      ctx.scale(-1, 1);
+    } else {
+      ctx.translate(x, 0);
+    }
+    ctx.drawImage(image, 0, 0, WIDTH, HEIGHT);
     ctx.restore();
   }
 }
@@ -1424,18 +1633,19 @@ function drawPlatform(platform) {
   const tileSize = PLATFORM_TILE_SIZE;
   const ground = platform.h > tileSize;
   const variant = game.boss && !ground ? 0 : Math.floor(platform.x / 32) % 2;
+  const tileSheet = game.world === 3 ? assets.greenTiles : assets.tiles;
   ctx.save();
   ctx.beginPath();
   ctx.rect(platform.x, platform.y, platform.w, platform.h);
   ctx.clip();
   function drawColumn(x, column) {
-    const sourceColumn = column + (ground ? 0 : variant ? 1 : 6);
-    const sourceRow = variant ? (ground ? 4 : 3) : 0;
-    ctx.drawImage(assets.tiles, sourceColumn * 32, sourceRow * 32, 32, 32, x, platform.y, tileSize, tileSize);
+    const sourceColumn = game.world === 3 ? column : column + (ground ? 0 : variant ? 1 : 6);
+    const sourceRow = game.world === 3 ? 0 : variant ? (ground ? 4 : 3) : 0;
+    ctx.drawImage(tileSheet, sourceColumn * 32, sourceRow * 32, 32, 32, x, platform.y, tileSize, tileSize);
     if (ground) {
-      const bodyColumn = column + (variant ? 0 : 3);
-      const bodyRow = variant ? 1 : 0;
-      ctx.drawImage(assets.tiles, bodyColumn * 32, bodyRow * 32, 32, 32, x, platform.y + tileSize, tileSize, tileSize);
+      const bodyColumn = game.world === 3 ? column : column + (variant ? 0 : 3);
+      const bodyRow = game.world === 3 ? 1 : variant ? 1 : 0;
+      ctx.drawImage(tileSheet, bodyColumn * 32, bodyRow * 32, 32, 32, x, platform.y + tileSize, tileSize, tileSize);
     }
   }
   drawColumn(platform.x, 0);
@@ -1509,22 +1719,10 @@ function draw() {
   ctx.imageSmoothingEnabled = false;
   ctx.translate(-Math.round(game.camera), -Math.round(game.cameraY));
   for (const [index, p] of game.platforms.entries()) {
-    if (index % 2 === 0) {
+    if (game.world !== 3 && index % 2 === 0) {
       ctx.drawImage(assets.grass, p.x + 16, p.y - 18, 20, 20);
     }
     drawPlatform(p);
-  }
-  if (game.world === 3) {
-    const platform = game.platforms[0];
-    ctx.save();
-    ctx.font = "bold 17px monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    ctx.fillStyle = "#fff0d0";
-    ctx.shadowColor = "#d6a1ff";
-    ctx.shadowBlur = 8;
-    ctx.fillText("TO BE CONTINUED", platform.x + platform.w / 2, platform.y - 20);
-    ctx.restore();
   }
   if (game.rift) {
     const rift = game.rift;
@@ -1540,6 +1738,32 @@ function draw() {
     ctx.drawImage(assets.rune, frame * 32, 0, 32, 32, item.x, item.y, 20, 20);
   }
   for (const h of game.hazards) {
+    if (h.type === "rat3" || h.type === "larva" || h.type === "chimera") {
+      let sequence;
+      let frameCount;
+      let frameSpeed;
+      if (h.type === "rat3") {
+        sequence = "ratMove";
+        frameCount = levelThreeSpriteSequences.ratMove.frames;
+        frameSpeed = 85;
+      } else if (h.type === "larva") {
+        sequence = h.mode === "rolling" ? "larvaAttack" : "larvaMove";
+        frameCount = levelThreeSpriteSequences[sequence].frames;
+        frameSpeed = h.mode === "rolling" ? 50 : 110;
+      } else {
+        sequence = h.mode === "walking" ? "chimeraMove" : "chimeraFly";
+        frameCount = levelThreeSpriteSequences[sequence].frames;
+        frameSpeed = h.mode === "walking" ? 110 : 75;
+      }
+      const frame = Math.floor(performance.now() / frameSpeed) % frameCount;
+      const sprite = assets[`${sequence}${frame + 1}`];
+      ctx.save();
+      ctx.translate(h.x + h.w / 2, h.y + h.h);
+      ctx.scale(h.vx < 0 ? -1 : 1, 1);
+      ctx.drawImage(sprite, -h.w / 2, -h.h, h.w, h.h);
+      ctx.restore();
+      continue;
+    }
     const animation = hazardAnimations[h.type];
     ctx.save();
     if (h.type === "enemy" && h.mimicState.startsWith("transform-")) {
@@ -1676,6 +1900,7 @@ startButton.addEventListener("click", () => {
 });
 bossButton.addEventListener("click", () => startRun(6));
 levelTwoButton.addEventListener("click", () => startRun(1, 2));
+levelThreeButton.addEventListener("click", () => startRun(1, 3));
 bossTwoButton.addEventListener("click", () => startRun(6, 2));
 levelSelectButton.addEventListener("click", () => {
   playSound("click");

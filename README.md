@@ -31,5 +31,7 @@ The [Arena-3D](Arena-3D/) project, LAST KNIGHT, is a small browser-based 3D aren
 
 A-Ninjas-Fall and TD-game have a fullscreen button where supported. Use the same button or Escape to exit fullscreen.
 
+TD-game uses PALands_DEMO stone ground and a darker dirt enemy route, with houses and props from Tiles_FL_Houses_Demo_v1.0. The build grid stays hidden; the selected tower preview indicates whether a spot is available. Animated Overgrown Electric Torn Portal sprites, forest ambience, war drums, and wave/portal effects are also included; asset licenses are kept with the cropped sprites, and the start screen credits Gomo Sounds, ThePixelGame, and Szadi Art.
+
 ## License & Usage
 You are welcome to look around, inspect the code, play the prototypes, and get inspired. However, please read the [License](LICENSE.md) before reusing anything. All code and assets are either created by me or used with explicit permission, and you may not copy or reuse the code for your own projects without asking for my approval first.

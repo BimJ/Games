@@ -1,0 +1,27 @@
+Tower Defense Sound Pack - Warhorn - License
+by Gomo Sounds (https://gomosounds.com)
+
+You MAY:
+- Use these sounds in your games, apps, videos and other projects, free or commercial,
+  including games you sell.
+- Edit, cut, mix and layer them inside your project.
+
+You MUST:
+- Credit Gomo Sounds in your game or project credits, for example:
+  "Sounds: Gomo Sounds (gomosounds.com)"
+
+You may NOT:
+- Resell or redistribute the files as standalone files, in sound packs, sound banks or
+  libraries, edited or not.
+- Claim to be the original author of the files.
+
+About the sounds:
+These sounds were generated with AI on Gomo Sounds, using Stable Audio by Stability AI under
+the Stability AI Community License (https://stability.ai/community-license-agreement). Your
+use must also follow that license and the Stability AI Acceptable Use Policy.
+
+AI-generated audio may not be unique: someone else may get a similar result, and depending on
+the law in your country it may not be protected by copyright. Listen to each file before
+using it.
+
+These terms follow the Gomo Sounds Terms of Use: https://gomosounds.com/terms

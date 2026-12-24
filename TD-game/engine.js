@@ -27,6 +27,53 @@ for (let i = 0; i < PATH_CELLS.length - 1; i++) {
   pathSet.add(tc + ',' + tr);
 }
 
+const SCENERY = [
+  { src: 'assets/atmosphere/stone-garden.png', x: 320, y: 95, w: 72, h: 60 },
+  { src: 'assets/atmosphere/stone-garden.png', x: 820, y: 355, w: 64, h: 54 },
+  { src: 'assets/atmosphere/house-market.png', x: 268, y: 8, w: 150, h: 118, collision: { x: 268, y: 8, w: 150, h: 110 } },
+  { src: 'assets/atmosphere/house-stall.png', x: 620, y: 4, w: 105, h: 156, collision: { x: 620, y: 4, w: 105, h: 140 } },
+  { src: 'assets/atmosphere/house-brick.png', x: 786, y: 224, w: 105, h: 163, collision: { x: 786, y: 224, w: 105, h: 148 } },
+  { src: 'assets/atmosphere/village-props.png', x: 475, y: 38, w: 110, h: 58 },
+];
+
+const blockedCells = new Set();
+
+function rebuildBlockedCells() {
+  blockedCells.clear();
+  for (const item of SCENERY) {
+    if (!item.collision) continue;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const x = c * CELL + CELL / 2, y = r * CELL + CELL / 2;
+        if (x < item.collision.x || x >= item.collision.x + item.collision.w ||
+            y < item.collision.y || y >= item.collision.y + item.collision.h) continue;
+        const sx = Math.floor((x - item.x) * item.image.naturalWidth / item.w);
+        const sy = Math.floor((y - item.y) * item.image.naturalHeight / item.h);
+        const alpha = item.alpha ? item.alpha[(sy * item.image.naturalWidth + sx) * 4 + 3] : 255;
+        if (alpha > 64) blockedCells.add(c + ',' + r);
+      }
+    }
+  }
+}
+
+for (const item of SCENERY) {
+  item.image = new Image();
+  item.image.onerror = () => console.error(`Kunde inte läsa kartdekorationen: ${item.src}`);
+  if (item.collision) {
+    item.image.onload = () => {
+      const mask = document.createElement('canvas');
+      mask.width = item.image.naturalWidth;
+      mask.height = item.image.naturalHeight;
+      const maskContext = mask.getContext('2d');
+      maskContext.drawImage(item.image, 0, 0);
+      item.alpha = maskContext.getImageData(0, 0, mask.width, mask.height).data;
+      rebuildBlockedCells();
+    };
+  }
+  item.image.src = item.src;
+}
+rebuildBlockedCells();
+
 const ENEMY_TYPES = {
   grunt:  { hp: 32,  speed: 55,  gold: 5,   color: '#7cb342', r: 11, leak: 1, armor: 0, sprite: 'rat-run' },
   runner: { hp: 22,  speed: 100, gold: 6,   color: '#ffb300', r: 9,  leak: 1, armor: 0, sprite: 'bat-fly' },
@@ -41,6 +88,77 @@ for (const [kind, type] of Object.entries(ENEMY_TYPES)) {
   image.src = `assets/monsters/${type.sprite}.png`;
   ENEMY_SPRITES[kind] = image;
 }
+
+const PATH_TILE = new Image();
+PATH_TILE.onerror = () => console.error('Kunde inte läsa PALands-markplattan.');
+PATH_TILE.src = 'assets/tiles/palands-dirt.png';
+
+const GROUND_TILE = new Image();
+GROUND_TILE.onerror = () => console.error('Kunde inte läsa PALands-stenmarken.');
+GROUND_TILE.src = 'assets/tiles/palands-stone.png';
+
+const PORTAL_ACTIVE = new Image();
+PORTAL_ACTIVE.onerror = () => console.error('Kunde inte läsa portalens aktiva sprite.');
+PORTAL_ACTIVE.src = 'assets/portal/portal-electric.png';
+
+const PORTAL_CLOSING = new Image();
+PORTAL_CLOSING.onerror = () => console.error('Kunde inte läsa portalens stängningsanimation.');
+PORTAL_CLOSING.src = 'assets/portal/portal-electric-close.png';
+
+const GAME_AUDIO = (() => {
+  let enabled = true;
+  let started = false;
+  const ambience = new Audio('assets/audio/deep_forest_loop_01.wav');
+  const drums = new Audio('assets/audio/war_drums_loop_01.wav');
+  ambience.loop = true;
+  ambience.volume = 0.3;
+  drums.loop = true;
+  drums.volume = 0.16;
+
+  function play(audio) {
+    const result = audio.play();
+    if (result && typeof result.catch === 'function') {
+      result.catch(error => console.warn(`Kunde inte spela ljudet ${audio.src}`, error));
+    }
+  }
+
+  function effect(file, volume) {
+    if (!enabled) return;
+    const audio = new Audio(`assets/audio/${file}`);
+    audio.volume = volume;
+    play(audio);
+  }
+
+  return {
+    start() {
+      started = true;
+      if (enabled) play(ambience);
+    },
+    setWave(active) {
+      if (!enabled || !started) return;
+      if (active) play(drums);
+      else drums.pause();
+    },
+    portalOpening() { effect('gate_opening_01.wav', 0.55); },
+    portalClosing() { effect('gate_closing_01.wav', 0.55); },
+    waveHorn() { effect('warhorn_01.wav', 0.55); },
+    toggle() {
+      enabled = !enabled;
+      if (enabled && started) {
+        play(ambience);
+        if (G && G.waveActive) play(drums);
+      } else {
+        ambience.pause();
+        drums.pause();
+      }
+      return enabled;
+    },
+    pause() {
+      ambience.pause();
+      drums.pause();
+    },
+  };
+})();
 
 function buildWave(n) {
   const list = [];
@@ -100,12 +218,16 @@ function newGame(raceKey) {
   G = {
     race: raceKey, lives: START_LIVES, gold: START_GOLD, wave: 0, waveActive: false,
     queue: [], spawnTimer: 0, hpScale: 1,
+    portal: { state: 'open', elapsed: 0 },
     enemies: [], towers: [], projectiles: [], effects: [], parts: [], zones: [],
     speed: 1, paused: false, over: false, time: 0,
     placing: null, selected: null, mouse: { x: -1, y: -1, inside: false },
   };
   document.getElementById('btn-pause').textContent = '⏸ Paus';
   document.getElementById('btn-speed').textContent = '⏩ x1';
+  GAME_AUDIO.start();
+  GAME_AUDIO.setWave(false);
+  GAME_AUDIO.portalOpening();
   closeOverlay();
   buildTowerButtons();
   updateHud(); updateInfo(); updateWaveButton();
@@ -177,6 +299,7 @@ document.getElementById('start-btn').addEventListener('click', () => {
   lastTs = performance.now();
 });
 document.getElementById('btn-menu').addEventListener('click', () => {
+  GAME_AUDIO.pause();
   document.getElementById('game-screen').classList.add('hidden');
   document.getElementById('start-screen').classList.remove('hidden');
 });
@@ -190,6 +313,13 @@ document.getElementById('guide-close').addEventListener('click', () => document.
 const towerListEl = document.getElementById('tower-list');
 const infoEl = document.getElementById('info');
 const waveBtn = document.getElementById('btn-wave');
+const soundBtn = document.getElementById('btn-sound');
+
+soundBtn.addEventListener('click', () => {
+  const enabled = GAME_AUDIO.toggle();
+  soundBtn.textContent = enabled ? '🔊 Ljud på' : '🔇 Ljud av';
+  soundBtn.setAttribute('aria-pressed', String(enabled));
+});
 
 function buildTowerButtons() {
   const race = RACES[G.race];
@@ -289,7 +419,7 @@ function updateInfo() {
       <h4>${s.name}</h4>
       <p class="muted atk">${d.atk}</p>
       <div class="stats">${statRows(s)}</div>
-      <p class="muted" style="margin-top:8px">Klicka på en markerad ruta för att placera. Esc avbryter.</p>`;
+      <p class="muted" style="margin-top:8px">Placera där tornets förhandsvisning visar en ledig plats. Esc avbryter.</p>`;
   } else {
     infoEl.innerHTML = '<p class="muted">Välj ett torn ovan (eller tangent 1–4) och klicka på kartan för att placera det. Klicka på ett placerat torn för att uppgradera.</p>';
   }
@@ -329,7 +459,7 @@ function canvasPos(e) {
 
 function cellFree(c, r) {
   if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return false;
-  if (pathSet.has(c + ',' + r)) return false;
+  if (pathSet.has(c + ',' + r) || blockedCells.has(c + ',' + r)) return false;
   return !G.towers.some(t => t.c === c && t.r === r);
 }
 
@@ -393,6 +523,13 @@ function startWave() {
   G.wave++;
   const w = buildWave(G.wave);
   G.queue = w.list; G.hpScale = w.hpScale; G.spawnTimer = 0; G.waveActive = true;
+  if (G.portal.state === 'closed') {
+    G.portal.state = 'open';
+    G.portal.elapsed = 0;
+    GAME_AUDIO.portalOpening();
+  }
+  GAME_AUDIO.setWave(true);
+  GAME_AUDIO.waveHorn();
   updateHud(); updateWaveButton();
 }
 waveBtn.addEventListener('click', startWave);
@@ -576,10 +713,17 @@ function impact(p, x, y, primary) {
 function spawnEnemy(kind) {
   const d = ENEMY_TYPES[kind], hp = Math.round(d.hp * G.hpScale);
   G.enemies.push({
-    kind, hp, maxHp: hp, speed: d.speed, x: WAYPOINTS[0].x - 20, y: WAYPOINTS[0].y, seg: 0,
+    kind, hp, maxHp: hp, speed: d.speed, x: WAYPOINTS[0].x, y: WAYPOINTS[0].y, seg: 0,
     dead: false, progress: 0, angle: 0, animOffset: Math.random() * 12,
     stunT: 0, shredT: 0, slow: null, poison: null, burn: null, flash: 0, zoneSlow: 1,
   });
+}
+
+function closePortal() {
+  if (!G || G.portal.state !== 'open') return;
+  G.portal.state = 'closing';
+  G.portal.elapsed = 0;
+  GAME_AUDIO.portalClosing();
 }
 
 function updateEnemies(dt) {
@@ -609,7 +753,11 @@ function updateEnemies(dt) {
       const leak = ENEMY_TYPES[e.kind].leak;
       G.lives -= leak;
       addEffect(e.x, e.y, 'text', '#ff5252', 0, '-' + leak + ' ❤');
-      if (G.lives <= 0 && !G.over) { G.lives = 0; G.over = true; showOverlay('Nederlag', `Du nådde våg ${G.wave} av ${MAX_WAVE}.`); }
+      if (G.lives <= 0 && !G.over) {
+        G.lives = 0; G.over = true;
+        GAME_AUDIO.setWave(false);
+        showOverlay('Nederlag', `Du nådde våg ${G.wave} av ${MAX_WAVE}.`);
+      }
     } else {
       const nx = WAYPOINTS[e.seg + 1];
       e.progress = e.seg * 100000 - Math.hypot(nx.x - e.x, nx.y - e.y);
@@ -682,9 +830,17 @@ function updateProjectiles(dt) {
 
 function update(dt) {
   G.time += dt;
+  if (G.portal.state === 'closing') {
+    G.portal.elapsed += dt;
+    if (G.portal.elapsed >= 0.8) G.portal.state = 'closed';
+  }
   if (G.waveActive && G.queue.length) {
     G.spawnTimer -= dt;
-    if (G.spawnTimer <= 0) { spawnEnemy(G.queue.shift()); G.spawnTimer = Math.max(0.35, 0.9 - G.wave * 0.04); }
+    if (G.spawnTimer <= 0) {
+      spawnEnemy(G.queue.shift());
+      if (!G.queue.length) closePortal();
+      G.spawnTimer = Math.max(0.35, 0.9 - G.wave * 0.04);
+    }
   }
   updateEnemies(dt);
   updateTowers(dt);
@@ -715,6 +871,7 @@ function update(dt) {
 
   if (G.waveActive && !G.queue.length && !G.enemies.length && !G.over) {
     G.waveActive = false;
+    GAME_AUDIO.setWave(false);
     const bonus = 20 + G.wave * 5;
     G.gold += bonus;
     addEffect(canvas.width / 2, 40, 'text', '#ffd54a', 0, `Våg ${G.wave} klar! +${bonus}`);
@@ -726,67 +883,32 @@ function update(dt) {
 
 /* ======================= Rendering ======================= */
 function drawMap() {
-  const ground = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-  ground.addColorStop(0, '#52754b');
-  ground.addColorStop(.52, '#405f3e');
-  ground.addColorStop(1, '#2e4933');
-  ctx.fillStyle = ground;
+  ctx.fillStyle = '#211a2b';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    const h = (c * 73856093 ^ r * 19349663) >>> 0;
-    const x = c * CELL, y = r * CELL, onPath = pathSet.has(c + ',' + r);
-    ctx.fillStyle = (h & 1) ? 'rgba(177,197,122,.045)' : 'rgba(17,37,27,.045)';
-    ctx.fillRect(x, y, CELL, CELL);
-    ctx.strokeStyle = 'rgba(15,35,25,.13)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + .5, y + .5, CELL - 1, CELL - 1);
-
-    if (!onPath && h % 5 === 0) {
-      ctx.fillStyle = 'rgba(191,203,127,.23)';
-      ctx.beginPath();
-      ctx.ellipse(x + 8 + (h % 23), y + 8 + ((h >> 5) % 23), 2 + (h % 3), 1.2, h, 0, TAU);
-      ctx.fill();
-    }
-
-    if (!onPath && h % 47 === 0) {
-      const rx = x + 12 + (h % 17), ry = y + 13 + ((h >> 4) % 17);
-      ctx.fillStyle = 'rgba(16,30,22,.35)';
-      ctx.beginPath(); ctx.ellipse(rx + 2, ry + 5, 8, 4, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#686d55';
-      ctx.beginPath(); ctx.ellipse(rx, ry, 7, 5, -.2, Math.PI, TAU); ctx.fill();
-      ctx.fillStyle = '#a0a17a';
-      ctx.beginPath(); ctx.ellipse(rx - 1, ry - 2, 4, 2, -.3, Math.PI, TAU); ctx.fill();
+  if (GROUND_TILE.complete && GROUND_TILE.naturalWidth) {
+    const ground = ctx.createPattern(GROUND_TILE, 'repeat');
+    if (ground) {
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
   }
 
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const trace = () => {
-    ctx.beginPath();
-    ctx.moveTo(WAYPOINTS[0].x - CELL, WAYPOINTS[0].y);
-    WAYPOINTS.forEach(w => ctx.lineTo(w.x, w.y));
-    ctx.lineTo(WAYPOINTS[WAYPOINTS.length - 1].x + CELL, WAYPOINTS[WAYPOINTS.length - 1].y);
-    ctx.stroke();
-  };
-  ctx.save();
-  ctx.translate(0, 4);
-  ctx.strokeStyle = 'rgba(24,28,21,.58)'; ctx.lineWidth = CELL * .94; trace();
-  ctx.restore();
-  ctx.strokeStyle = '#574733'; ctx.lineWidth = CELL * .86; trace();
-  ctx.strokeStyle = '#9b8054'; ctx.lineWidth = CELL * .75; trace();
-  ctx.strokeStyle = '#c9ae78'; ctx.lineWidth = CELL * .61; trace();
-  ctx.strokeStyle = '#d8c28e'; ctx.lineWidth = CELL * .46; trace();
+  for (const item of SCENERY) {
+    if (item.image.complete && item.image.naturalWidth) {
+      ctx.drawImage(item.image, item.x, item.y, item.w, item.h);
+    }
+  }
 
-  for (let i = 0; i < WAYPOINTS.length - 1; i++) {
-    const a = WAYPOINTS[i], b = WAYPOINTS[i + 1];
-    const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx);
-    for (let d = 24; d < length - 10; d += 30) {
-      const x = a.x + dx / length * d, y = a.y + dy / length * d;
-      ctx.fillStyle = 'rgba(103,78,46,.24)';
-      ctx.beginPath(); ctx.ellipse(x, y + 2, 5.2, 2.2, angle, 0, TAU); ctx.fill();
-      ctx.fillStyle = 'rgba(244,224,174,.48)';
-      ctx.beginPath(); ctx.ellipse(x - 1, y - 1, 4.2, 1.4, angle, 0, TAU); ctx.fill();
+  for (const cell of pathSet) {
+    const [c, r] = cell.split(',').map(Number);
+    const x = c * CELL, y = r * CELL;
+    ctx.fillStyle = 'rgba(19,15,12,.42)';
+    ctx.fillRect(x, y, CELL, CELL);
+    if (PATH_TILE.complete && PATH_TILE.naturalWidth) ctx.drawImage(PATH_TILE, x, y, CELL, CELL);
+    else {
+      ctx.fillStyle = '#49382b';
+      ctx.fillRect(x, y, CELL, CELL);
     }
   }
 
@@ -797,18 +919,23 @@ function drawMap() {
   ctx.fillStyle = '#867457'; ctx.fillRect(end.x - 8, end.y - 29, 19, 53);
   ctx.fillStyle = '#b09a6d'; ctx.fillRect(end.x - 8, end.y - 29, 4, 51);
   ctx.fillStyle = '#493b2c'; ctx.fillRect(end.x - 1, end.y - 15, 13, 30);
-  const portal = ctx.createRadialGradient(end.x + 5, end.y, 1, end.x + 5, end.y, 15);
-  portal.addColorStop(0, 'rgba(179,255,234,.95)');
-  portal.addColorStop(.42, 'rgba(68,206,174,.82)');
-  portal.addColorStop(1, 'rgba(35,91,76,.08)');
-  ctx.fillStyle = portal;
-  ctx.beginPath(); ctx.ellipse(end.x + 5, end.y, 8, 15, 0, 0, TAU); ctx.fill();
-  ctx.strokeStyle = 'rgba(176,255,221,.75)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.ellipse(end.x + 5, end.y, 9, 16, 0, 0, TAU); ctx.stroke();
-
   const g = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2, canvas.height * 0.45, canvas.width / 2, canvas.height / 2, canvas.width * 0.65);
   g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(9,17,13,.4)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+function drawPortal() {
+  if (!G || G.portal.state === 'closed') return;
+  const image = G.portal.state === 'closing' ? PORTAL_CLOSING : PORTAL_ACTIVE;
+  if (!image.complete || !image.naturalWidth) return;
+  const frameCount = Math.floor(image.naturalWidth / image.naturalHeight);
+  const frame = G.portal.state === 'closing'
+    ? Math.min(frameCount - 1, Math.floor(G.portal.elapsed / 0.1))
+    : Math.floor(G.time * 8) % frameCount;
+  const size = 56;
+  const x = Math.max(0, WAYPOINTS[0].x - size / 2);
+  const y = WAYPOINTS[0].y - size / 2;
+  ctx.drawImage(image, frame * image.naturalHeight, 0, image.naturalHeight, image.naturalHeight, x, y, size, size);
 }
 
 function drawZone(z) {
@@ -978,11 +1105,8 @@ function drawEffect(f) {
 function render() {
   drawMap();
   if (!G) return;
+  drawPortal();
 
-  if (G.placing !== null) {
-    ctx.fillStyle = 'rgba(255,255,255,.10)';
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (cellFree(c, r)) ctx.fillRect(c * CELL + 2, r * CELL + 2, CELL - 4, CELL - 4);
-  }
   G.zones.forEach(drawZone);
   if (G.selected) drawRange(G.selected.x, G.selected.y, towerStage(G.race, G.selected.slot, G.selected.level).range, true);
 
