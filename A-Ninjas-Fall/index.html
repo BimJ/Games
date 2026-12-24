@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#241811">
-  <meta name="description" content="Jump between platforms, collect coins and survive the night in A Ninja’s Fall.">
+  <meta name="description" content="Jump between platforms, collect runes and survive the night in A Ninja’s Fall.">
   <title>A Ninja’s Fall — BimJ Game Lab</title>
   <link rel="stylesheet" href="style.css">
   <script src="game.js" defer></script>
@@ -29,16 +29,17 @@
       <div class="game-topbar">
         <div class="game-brand"><span class="game-dot"></span> A NINJA’S FALL <span class="game-brand-muted">/ THE ADVENTURE</span></div>
         <div class="stats" aria-live="polite">
-          <div><span id="objective-label">COINS</span><strong id="coins">0 / 3</strong></div>
+          <div><span id="objective-label">RUNES</span><strong id="runes">0 / 3</strong></div>
           <div><span>LEVEL</span><strong id="level">1-1</strong></div>
           <div><span>SCORE</span><strong id="score">0000</strong></div>
         </div>
         <button type="button" class="sound-button" id="sound-button" aria-pressed="true">Sound: on</button>
+        <button type="button" class="menu-button" id="menu-button">Menu</button>
         <button type="button" class="fullscreen-button" data-fullscreen-toggle aria-pressed="false">Fullscreen</button>
       </div>
       <div class="stage">
         <div class="game-view">
-          <canvas id="game" width="640" height="360" aria-label="Game area with platforms, coins and obstacles"></canvas>
+          <canvas id="game" width="640" height="360" aria-label="Game area with platforms, runes and obstacles"></canvas>
           <div class="boss-dialog" id="boss-dialog" role="dialog" aria-modal="true" aria-labelledby="boss-dialog-text" hidden>
             <button type="button" class="dialog-card" id="dialog-continue">
               <span class="dialog-speaker">BOSS</span>
@@ -48,13 +49,14 @@
           </div>
         </div>
         <div class="overlay" id="overlay">
-          <div class="overlay-card">
-            <p class="eyebrow" id="overlay-kicker">READY FOR AN ADVENTURE?</p>
-            <h2 id="overlay-title">LET'S JUMP<span>!</span></h2>
-            <p id="overlay-text">Collect three coins and enter the rift. A boss awaits after five levels!</p>
+          <div class="overlay-card title-card">
+            <div class="title-emblem" aria-hidden="true"></div>
+            <p class="eyebrow" id="overlay-kicker">WELCOME TO THE ADVENTURE</p>
+            <h2 id="overlay-title">A NINJA’S FALL<span>.</span></h2>
+            <p id="overlay-text">Cross dangerous platforms, gather runes, and face what waits beyond the rifts.</p>
             <div id="main-menu">
               <div class="menu-actions">
-                <button type="button" class="start-button" id="start-button" disabled>START GAME <span aria-hidden="true">↗</span></button>
+                <button type="button" class="start-button" id="start-button" disabled>PLAY <span aria-hidden="true">↗</span></button>
                 <button type="button" class="start-button" id="level-select-button" aria-expanded="false" aria-controls="level-select">LEVEL SELECT <span aria-hidden="true">↗</span></button>
               </div>
             </div>
@@ -66,20 +68,27 @@
                 <button type="button" class="start-button" id="level-back-button">BACK</button>
               </div>
             </div>
+            <div class="volume-control">
+              <label class="volume-label" for="volume-slider">
+                <span>MASTER VOLUME</span>
+                <output id="volume-value" for="volume-slider">70%</output>
+              </label>
+              <input id="volume-slider" type="range" min="0" max="100" step="1" value="70" aria-label="Master volume">
+            </div>
             <p id="asset-status" role="status">Loading game graphics …</p>
             <p class="overlay-hint">ARROW KEYS / A D TO MOVE · ↑ / W / SPACE TO JUMP</p>
           </div>
         </div>
         <div class="boss-warning" id="boss-warning" role="status" hidden></div>
       </div>
-      <div class="game-bottom"><span id="game-tip">✳ &nbsp; COLLECT COINS. FIND THE RIFT. KEEP EXPLORING.</span><span id="rift-status">RIFT CLOSED</span></div>
+      <div class="game-bottom"><span id="game-tip">✳ &nbsp; COLLECT RUNES. FIND THE RIFT. KEEP EXPLORING.</span><span id="rift-status">RIFT CLOSED</span></div>
       <p class="sound-status" id="sound-status" role="status" hidden></p>
       <p class="sound-status" id="music-status" role="status" hidden></p>
     </section>
 
     <div class="below-game">
       <p><strong>HOW TO PLAY</strong><span>Move with <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>. Jump with <kbd>↑</kbd>, <kbd>W</kbd> or <kbd>Space</kbd>.</span></p>
-      <p><strong>YOUR MISSION</strong><span>Collect coins and find rifts. Survive the first boss, climb five more levels, then dodge the Bringer of Death's smoke and portal strikes!</span></p>
+      <p><strong>YOUR MISSION</strong><span>Collect runes and find rifts. Dodge the first boss's rockets and collect shield potions before its lasers. Then climb five more levels and dodge the Bringer of Death's smoke and portal strikes!</span></p>
     </div>
     <div class="touch-controls" aria-label="Touch controls">
       <div class="direction-controls">

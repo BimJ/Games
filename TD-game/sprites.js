@@ -492,7 +492,32 @@ function drawTower(c, x, y, size, race, slot, level, ang, tm, fx) {
   c.save();
   c.translate(x, y);
   c.fillStyle = 'rgba(0,0,0,.28)';
-  c.beginPath(); c.arc(r * .1, r * .15, r, 0, TAU); c.fill();
+  c.beginPath(); c.ellipse(r * .12, r * .52, r * 1.12, r * .55, 0, 0, TAU); c.fill();
+
+  const topY = r * .24, depth = r * .36;
+  c.fillStyle = '#302b25';
+  c.beginPath();
+  c.ellipse(0, topY, r * 1.04, r * .58, 0, 0, TAU);
+  c.fill();
+  c.fillStyle = '#514536';
+  c.beginPath();
+  c.moveTo(-r * 1.04, topY);
+  c.lineTo(-r * 1.04, topY + depth);
+  c.quadraticCurveTo(0, topY + depth + r * .32, r * 1.04, topY + depth);
+  c.lineTo(r * 1.04, topY);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = 'rgba(19,17,14,.72)';
+  c.lineWidth = Math.max(1.5, r * .06);
+  c.stroke();
+  c.fillStyle = '#817257';
+  c.beginPath(); c.ellipse(0, topY, r * 1.04, r * .58, 0, 0, TAU); c.fill();
+  c.strokeStyle = '#b09a6d';
+  c.lineWidth = Math.max(1.5, r * .055);
+  c.beginPath(); c.ellipse(0, topY, r * .94, r * .49, 0, .12, Math.PI - .12); c.stroke();
+
+  c.translate(0, -r * .16);
+  c.scale(1, .82);
   if (level >= 3) glow(c, 0, 0, r * 1.5, pal.glow, 0.26 + 0.08 * Math.sin(tm * 3));
   drawFrame(c, r, race, level, INNER[race][slot], tm, pal);
   c.save();

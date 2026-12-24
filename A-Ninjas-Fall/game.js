@@ -14,18 +14,21 @@ const bossTwoButton = document.getElementById("boss-two-button");
 const bossDialog = document.getElementById("boss-dialog");
 const dialogContinue = document.getElementById("dialog-continue");
 const bossWarning = document.getElementById("boss-warning");
-const coinsLabel = document.getElementById("coins");
+const runesLabel = document.getElementById("runes");
 const scoreLabel = document.getElementById("score");
 const levelLabel = document.getElementById("level");
 const riftLabel = document.getElementById("rift-status");
 const assetStatus = document.getElementById("asset-status");
 const soundButton = document.getElementById("sound-button");
+const menuButton = document.getElementById("menu-button");
 const soundStatus = document.getElementById("sound-status");
 const musicStatus = document.getElementById("music-status");
+const volumeSlider = document.getElementById("volume-slider");
+const volumeValue = document.getElementById("volume-value");
 const soundPaths = {
   click: "assets/sfx/ui-click-soft-01.wav",
   jump: "assets/sfx/double-jump-04.wav",
-  coin: "assets/sfx/coin-classic-01.wav",
+  rune: "assets/sfx/coin-classic-01.wav",
   unlock: "assets/sfx/buff-aura-07.wav",
   defeat: "assets/sfx/debuff-curse-08.wav",
   dialogue: "assets/sfx/comms-incoming-10.wav",
@@ -36,6 +39,8 @@ const soundPaths = {
 };
 const activeSounds = new Set();
 let soundEnabled = true;
+const DEFAULT_MASTER_VOLUME = 0.7;
+let masterVolume = DEFAULT_MASTER_VOLUME;
 const musicPaths = {
   menu: "assets/music/title.mp3",
   level: "assets/music/level.mp3",
@@ -43,13 +48,25 @@ const musicPaths = {
   laser: "assets/music/boss-laser.mp3"
 };
 const BRINGER_SPELL_FRAME_COUNT = 16;
-const RUNE_FRAME_COUNT = 12;
+const PORTAL_FRAME_COUNT = 12;
 const music = new Audio();
 music.loop = true;
 music.volume = 0.18;
 let currentMusic = null;
 let musicAttempt = 0;
 let musicNeedsGesture = false;
+
+function updateMasterVolume() {
+  const percentage = Number(volumeSlider.value);
+  masterVolume = percentage / 100;
+  const multiplier = masterVolume / DEFAULT_MASTER_VOLUME;
+  music.volume = Math.min(1, 0.18 * multiplier);
+  for (const sound of activeSounds) sound.volume = Math.min(1, 0.3 * multiplier);
+  volumeSlider.style.setProperty("--volume-level", `${percentage}%`);
+  volumeValue.value = `${percentage}%`;
+  volumeValue.textContent = `${percentage}%`;
+}
+updateMasterVolume();
 
 function playMusic() {
   if (!soundEnabled || !currentMusic) return;
@@ -95,7 +112,7 @@ document.addEventListener("keydown", retryMusicAfterGesture);
 function playSound(name) {
   if (!soundEnabled) return;
   const sound = new Audio(soundPaths[name]);
-  sound.volume = 0.3;
+  sound.volume = Math.min(1, 0.3 * masterVolume / DEFAULT_MASTER_VOLUME);
   activeSounds.add(sound);
   let reported = false;
   function reportError(error) {
@@ -131,6 +148,7 @@ soundButton.addEventListener("click", () => {
     activeSounds.clear();
   }
 });
+volumeSlider.addEventListener("input", updateMasterVolume);
 const assetPaths = {
   ninja: "assets/ninja.png",
   golem: "assets/golem.png",
@@ -142,14 +160,18 @@ const assetPaths = {
   background3: "assets/swamp-background-3.png",
   background4: "assets/swamp-background-4.png",
   background5: "assets/swamp-background-5.png",
-  coin: "assets/swamp-coin.png",
+  rune: "assets/rift/arcane-rune-collectible.png",
   stone1: "assets/swamp-stone-1.png",
   stone2: "assets/swamp-stone-2.png",
   grass: "assets/swamp-grass.png",
   mimic: "assets/monster-mimic-walk.png",
+  mimicClosed: "assets/mimic-closed.png",
+  mimicOpening: "assets/mimic-opening.png",
+  mimicTransform: "assets/mimic-transform.png",
   bat: "assets/monster-bat-fly.png",
   rat: "assets/monster-rat-run.png",
   slime: "assets/monster-slime-walk.png",
+  chest: "assets/chest-animation.png",
   riftOpen: "assets/rift/open.png",
   riftIdle: "assets/rift/idle.png",
   arcaneRune: "assets/rift/arcane-rune-circle.png"
@@ -195,8 +217,11 @@ const hazardAnimations = {
   enemy: { asset: "mimic", frameWidth: 146, frames: 6, speed: 120, x: 54, y: 48, w: 49, h: 36 },
   bat: { asset: "bat", frameWidth: 87, frames: 11, speed: 100, x: 13, y: 15, w: 69, h: 57 },
   ball: { asset: "rat", frameWidth: 70, frames: 8, speed: 100, x: 2, y: 24, w: 61, h: 22 },
-  spike: { asset: "slime", frameWidth: 156, frames: 6, speed: 140, x: 53, y: 67, w: 41, h: 21 }
+  slime: { asset: "slime", frameWidth: 156, frames: 6, speed: 140, x: 53, y: 67, w: 41, h: 21 }
 };
+const MIMIC_TRANSFORM_FRAMES = 7;
+const MIMIC_OPENING_FRAMES = 6;
+const MIMIC_TRANSFORM_FRAME_TICKS = 5;
 const controls = { left: false, right: false, jump: false };
 const WIDTH = canvas.width;
 const HEIGHT = canvas.height;
@@ -221,10 +246,13 @@ const BOSS_DEATH_FRAMES = 14;
 const BOSS_DEATH_FRAME_TICKS = 8;
 const BOSS_FADE_TICKS = 30;
 const CHEST_OPEN_TICKS = 24;
-const RUNE_REVEAL_TICKS = 72;
-const RUNE_BLINK_TICKS = 90;
-const RUNE_EXPLOSION_TICKS = 36;
-const RUNE_FRAME_TICKS = 6;
+const CHEST_FRAME_COUNT = 7;
+const CHEST_FRAME_TICKS = CHEST_OPEN_TICKS / (CHEST_FRAME_COUNT - 1);
+const PORTAL_OPEN_TICKS = 60;
+const PORTAL_SUCTION_TICKS = 60;
+const PORTAL_EXPLOSION_TICKS = 36;
+const PORTAL_FRAME_TICKS = 6;
+const LEVEL_TRANSITION_TICKS = 120;
 const ROCKET_WALL_LANE_HEIGHT = 18;
 const ROCKET_WALL_LANE_COUNT = Math.ceil(HEIGHT / ROCKET_WALL_LANE_HEIGHT);
 const ROCKET_WALL_GAP_LANES = 6;
@@ -251,13 +279,13 @@ const bringerSmokePixels = new Map();
 const BRINGER_SCALE = 2.2;
 const LASER_WARNING = 4 * 60;
 const LASER_DURATION = 60;
-const COVER_RISE = 45;
 const LASER_STARTS = [40 * 60, 46 * 60, 52 * 60];
 const LASER_EYES = [
   { x: BOSS_X - 3 * BOSS_SCALE, y: BOSS_IMAGE_Y + 35 * BOSS_SCALE },
   { x: BOSS_X + 3 * BOSS_SCALE, y: BOSS_IMAGE_Y + 35 * BOSS_SCALE }
 ];
-const game = { state: "start", score: 0, world: 1, level: 1, coins: 0, camera: 0, cameraY: 0, platforms: [], items: [], hazards: [], rift: null, player: null, boss: null, chest: null };
+const game = { state: "start", score: 0, world: 1, level: 1, runes: 0, camera: 0, cameraY: 0, platforms: [], items: [], hazards: [], rift: null, player: null, boss: null, chest: null };
+let resumeState = null;
 
 function randomInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -335,11 +363,73 @@ function difficulty() {
 }
 
 function makeHazard(p, type) {
-  const speed = type === "spike" ? 0 : type === "ball" ? 1.1 : type === "bat" ? 1 : 0.65;
-  const min = type === "bat" ? p.x - 2 * PLATFORM_TILE_SIZE : p.x + (type === "spike" ? 0 : 4);
-  const max = type === "bat" ? p.x + p.w - 32 + 2 * PLATFORM_TILE_SIZE : p.x + p.w - 32 - (type === "spike" ? 0 : 4);
-  const x = type === "spike" ? (randomInt(0, 1) ? min : max) : p.x + (p.w - 32) / 2;
-  return { type, platform: p, x, y: p.y - (type === "bat" ? 86 : 32), w: 32, h: 32, min, max, vx: speed * difficulty() };
+  const speed = type === "ball" ? 1.1 : type === "bat" ? 1 : 0.65;
+  const min = type === "bat" ? p.x - 2 * PLATFORM_TILE_SIZE : p.x + (type === "slime" ? 0 : 4);
+  const max = type === "bat" ? p.x + p.w - 32 + 2 * PLATFORM_TILE_SIZE : p.x + p.w - 32 - (type === "slime" ? 0 : 4);
+  const x = type === "slime" ? (randomInt(0, 1) ? min : max) : p.x + (p.w - 32) / 2;
+  const direction = type === "slime" && x === max ? -1 : 1;
+  const hazard = {
+    type,
+    platform: p,
+    x,
+    y: p.y - (type === "bat" ? 86 : 32),
+    w: 32,
+    h: 32,
+    min,
+    max,
+    vx: speed * difficulty() * direction
+  };
+  if (type === "enemy") {
+    hazard.facing = Math.sign(hazard.vx);
+    hazard.mimicState = "walking";
+    hazard.actionTimer = randomInt(180, 360);
+    hazard.transformTick = 0;
+    hazard.transformTimer = 0;
+    hazard.walkVx = hazard.vx;
+  }
+  return hazard;
+}
+
+function movePatrollingHazard(hazard) {
+  hazard.x += hazard.vx;
+  if (hazard.x <= hazard.min || hazard.x >= hazard.max) {
+    hazard.x = Math.max(hazard.min, Math.min(hazard.max, hazard.x));
+    hazard.vx *= -1;
+    if (hazard.type === "enemy") hazard.facing = Math.sign(hazard.vx);
+  }
+}
+
+function updateMimic(hazard) {
+  if (hazard.mimicState === "walking") {
+    movePatrollingHazard(hazard);
+    hazard.actionTimer--;
+    if (hazard.actionTimer <= 0) {
+      hazard.walkVx = hazard.vx;
+      hazard.vx = 0;
+      hazard.mimicState = "transform-to-chest";
+      hazard.transformTick = 0;
+    }
+    return;
+  }
+  if (hazard.mimicState === "disguised") {
+    hazard.transformTimer--;
+    if (hazard.transformTimer <= 0) {
+      hazard.mimicState = "transform-to-mimic";
+      hazard.transformTick = 0;
+    }
+    return;
+  }
+  hazard.transformTick++;
+  if (hazard.transformTick >= (MIMIC_OPENING_FRAMES + MIMIC_TRANSFORM_FRAMES) * MIMIC_TRANSFORM_FRAME_TICKS) {
+    if (hazard.mimicState === "transform-to-chest") {
+      hazard.mimicState = "disguised";
+      hazard.transformTimer = randomInt(180, 300);
+    } else {
+      hazard.mimicState = "walking";
+      hazard.vx = hazard.walkVx;
+      hazard.actionTimer = randomInt(180, 360);
+    }
+  }
 }
 
 function generateLevel() {
@@ -347,7 +437,7 @@ function generateLevel() {
   game.chest = null;
   bossDialog.hidden = true;
   bossWarning.hidden = true;
-  game.coins = 0;
+  game.runes = 0;
   game.camera = 0;
   game.cameraY = 0;
   game.worldHeight = HEIGHT;
@@ -356,17 +446,21 @@ function generateLevel() {
     generateClimbingLevel();
     return;
   }
+  if (game.world === 3) {
+    generatePlaceholderLevel();
+    return;
+  }
   if (game.level === 6) {
     generateBossLevel();
     return;
   }
   const choiceIndices = shuffle(Array.from({ length: 10 }, (_, index) => index + 1));
   const hazardTypes = ["enemy", "bat", ...Array.from({ length: 4 }, () =>
-    ["enemy", "spike", "ball", "bat"][randomInt(0, 3)])];
+    ["enemy", "slime", "ball", "bat"][randomInt(0, 3)])];
   const platformHazards = new Map(choiceIndices.slice(4).map((index, i) => [index, hazardTypes[i]]));
   // Two adjacent edge slimes can make the jump between them impossible.
   for (let i = 2; i <= 10; i++) {
-    if (platformHazards.get(i) === "spike" && platformHazards.get(i - 1) === "spike") {
+    if (platformHazards.get(i) === "slime" && platformHazards.get(i - 1) === "slime") {
       platformHazards.set(i, "bat");
     }
   }
@@ -375,8 +469,8 @@ function generateLevel() {
     const previous = platforms[platforms.length - 1];
     const y = Math.max(205, Math.min(292, previous.y + (Math.random() < 0.5 ? -1 : 1) * randomInt(12, 45)));
     const type = platformHazards.get(i);
-    const minTiles = type === "enemy" || type === "ball" ? 4 : type === "spike" ? 3 : 2;
-    const nearSlime = type === "spike" || platformHazards.get(i - 1) === "spike";
+    const minTiles = type === "enemy" || type === "ball" ? 4 : type === "slime" ? 3 : 2;
+    const nearSlime = type === "slime" || platformHazards.get(i - 1) === "slime";
     platforms.push({
       x: previous.x + previous.w + randomInt(nearSlime ? 40 : 30, nearSlime ? 60 : 100),
       y,
@@ -385,9 +479,9 @@ function generateLevel() {
     });
   }
   const choices = choiceIndices.map(index => platforms[index]);
-  const coinPlatforms = choices.slice(0, 3);
+  const runePlatforms = choices.slice(0, 3);
   game.platforms = platforms;
-  game.items = coinPlatforms.map(p => ({ x: p.x + p.w / 2 - 14, y: p.y - 56, w: 28, h: 36, collected: false }));
+  game.items = runePlatforms.map(p => ({ x: p.x + p.w / 2 - 10, y: p.y - 48, w: 20, h: 20, collected: false }));
   game.hazards = choices.slice(4).map((p, index) => {
     const type = platformHazards.get(choiceIndices[index + 4]);
     return makeHazard(p, type);
@@ -424,7 +518,7 @@ function generateClimbingLevel() {
   game.platforms = platforms;
   game.items = [3, 7, 10].map(index => {
     const p = platforms[index];
-    return { x: p.x + p.w / 2 - 14, y: p.y - 56, w: 28, h: 36, collected: false };
+    return { x: p.x + p.w / 2 - 10, y: p.y - 48, w: 20, h: 20, collected: false };
   });
   game.hazards = [2, 5, 8, 11].map(index => {
     const type = ["enemy", "ball", "bat"][randomInt(0, 2)];
@@ -462,7 +556,33 @@ function generateBossLevel() {
   game.rift = null;
   game.worldWidth = WIDTH;
   game.player = { x: floating[0].x + (floating[0].w - PLAYER_HITBOX_WIDTH) / 2, y: floating[0].y - PLAYER_SIZE, w: PLAYER_HITBOX_WIDTH, h: PLAYER_SIZE, vy: 0, grounded: true, facing: 1, animation: "idle", animationTick: 0 };
-  game.boss = { remaining: BOSS_DURATION, shotTimer: 120, shotAnimation: 0, rockets: [], dialogueShown: false, laser: null, wallVolley: null, phase: "alive", deathTick: 0, platform: bossPlatform, portals: [], portalVolleyCount: 0 };
+  game.boss = { remaining: BOSS_DURATION, shotTimer: 120, shotAnimation: 0, wallFlash: 0, rockets: [], dialogueShown: false, laser: null, wallVolley: null, phase: "alive", deathTick: 0, platform: bossPlatform, portals: [], portalVolleyCount: 0 };
+  updateHud();
+}
+
+function generatePlaceholderLevel() {
+  const platform = { x: 64, y: HEIGHT - 60, w: WIDTH - 128, h: 28 };
+  game.worldWidth = WIDTH;
+  game.worldHeight = HEIGHT;
+  game.platforms = [platform];
+  game.items = [];
+  game.hazards = [];
+  game.boss = null;
+  game.rift = null;
+  game.chest = null;
+  game.camera = 0;
+  game.cameraY = 0;
+  game.player = {
+    x: platform.x + 48,
+    y: platform.y - PLAYER_SIZE,
+    w: PLAYER_HITBOX_WIDTH,
+    h: PLAYER_SIZE,
+    vy: 0,
+    grounded: true,
+    facing: 1,
+    animation: "idle",
+    animationTick: 0
+  };
   updateHud();
 }
 
@@ -471,26 +591,28 @@ function levelName() {
 }
 
 function updateHud() {
-  document.getElementById("objective-label").textContent = game.boss ? "TIME LEFT" : "COINS";
+  document.getElementById("objective-label").textContent = game.boss ? "TIME LEFT" : "RUNES";
   if (game.boss) {
     const seconds = Math.ceil(game.boss.remaining / 60);
-    coinsLabel.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    runesLabel.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   } else {
-    coinsLabel.textContent = `${game.coins} / 3`;
+    runesLabel.textContent = `${game.runes} / 3`;
   }
   scoreLabel.textContent = String(game.score).padStart(4, "0");
   levelLabel.textContent = levelName();
-  document.getElementById("game-tip").textContent = game.chest ?
+  document.getElementById("game-tip").textContent = game.world === 3 ? "✳  TO BE CONTINUED." : game.chest ?
     "✳  THE BRINGER HAS FALLEN. FIND THE CHEST." :
     game.boss ?
-      game.boss.phase === "alive" ? (game.world === 2 ? "✳  DODGE THE SMOKE AND PORTAL STRIKES." : "✳  JUMP BETWEEN PLATFORMS AND DODGE ROCKETS.") : (game.world === 2 ? "✳  THE BOSS IS DEFEATED." : "✳  THE BOSS IS DEFEATED. FIND THE RIFT.") :
-      game.world === 2 ? "✳  CLIMB UP, COLLECT COINS AND FIND THE RIFT." : "✳  COLLECT COINS. FIND THE RIFT. KEEP EXPLORING.";
+      game.boss.phase === "alive" ? (game.world === 2 ? "✳  DODGE THE SMOKE AND PORTAL STRIKES." : "✳  DODGE ROCKETS AND COLLECT POTIONS TO SURVIVE LASERS.") : (game.world === 2 ? "✳  THE BOSS IS DEFEATED." : "✳  THE BOSS IS DEFEATED. FIND THE RIFT.") :
+      game.world === 2 ? "✳  CLIMB UP, COLLECT RUNES AND FIND THE RIFT." : "✳  COLLECT RUNES. FIND THE RIFT. KEEP EXPLORING.";
   updateRiftStatus();
 }
 
 function updateRiftStatus() {
   let status = "RIFT CLOSED";
-  if (game.rift) {
+  if (game.world === 3) {
+    status = "TO BE CONTINUED";
+  } else if (game.rift) {
     const opening = game.rift.tick < RIFT_OPEN_FRAMES * RIFT_FRAME_TICKS;
     const horizontal = game.rift.x + game.rift.w / 2 - (game.player.x + game.player.w / 2);
     let direction = horizontal < 0 ? "←" : "→";
@@ -503,7 +625,11 @@ function updateRiftStatus() {
     }
     status = `RIFT ${opening ? "OPENING" : "OPEN"} ${direction}`;
   } else if (game.chest) {
-    status = game.chest.phase === "closed" ? "CHEST ON THE BOSS PLATFORM" : "THE RUNE IS REVEALED";
+    status = game.chest.phase === "closed" ? "CHEST ON THE BOSS PLATFORM" :
+      game.chest.phase === "opening" ? "THE CHEST OPENS" :
+        game.chest.phase === "portal" ? "A PORTAL OPENS" :
+          game.chest.phase === "sucking" ? "THE PORTAL PULLS YOU IN" :
+            game.chest.phase === "exploding" ? "THE PORTAL EXPLODES" : "PORTAL COLLAPSED";
   } else if (game.boss) {
     status = game.boss.phase === "alive" ? "BOSS LEVEL — SURVIVE FOR 60 SECONDS" : "BOSS DEFEATED";
   }
@@ -518,7 +644,7 @@ function openRift(player) {
     distance(platform) < distance(game.platforms[best]) ? index : best, 0);
   const candidates = game.platforms.filter((platform, index) =>
     index !== currentIndex && Math.abs(index - currentIndex) <= 2 &&
-    !game.hazards.some(hazard => hazard.platform === platform && hazard.vx === 0));
+    !game.hazards.some(hazard => hazard.platform === platform && (hazard.vx === 0 || hazard.type === "slime")));
   if (!candidates.length) throw new Error("No suitable platform for the rift.");
   const higher = game.world === 2 ? candidates.filter(platform => platform.y < game.platforms[currentIndex].y) : [];
   const available = higher.length ? higher : candidates;
@@ -544,6 +670,7 @@ function clearControls() {
 function startRun(level = 1, world = 1) {
   if (!assetsReady) return;
   playSound("click");
+  resumeState = null;
   clearControls();
   game.score = 0;
   game.world = world;
@@ -571,6 +698,40 @@ function endRun() {
   startButton.focus();
 }
 
+function openPauseMenu() {
+  if (!overlay.hidden || !["playing", "dialogue", "finale"].includes(game.state)) return;
+  playSound("click");
+  resumeState = game.state;
+  game.state = "paused";
+  clearControls();
+  bossDialog.hidden = true;
+  document.getElementById("overlay-kicker").textContent = "PAUSED";
+  document.getElementById("overlay-title").innerHTML = "A NINJA’S FALL<span>.</span>";
+  document.getElementById("overlay-text").textContent = "Adjust the volume or resume your adventure.";
+  startButton.innerHTML = 'RESUME <span aria-hidden="true">↗</span>';
+  mainMenu.hidden = false;
+  levelSelect.hidden = true;
+  levelSelectButton.setAttribute("aria-expanded", "false");
+  overlay.hidden = false;
+  startButton.focus();
+}
+
+function resumeGame() {
+  if (game.state !== "paused") return;
+  game.state = resumeState || "playing";
+  resumeState = null;
+  levelSelect.hidden = true;
+  mainMenu.hidden = false;
+  levelSelectButton.setAttribute("aria-expanded", "false");
+  overlay.hidden = true;
+  if (game.state === "dialogue") {
+    bossDialog.hidden = false;
+    dialogContinue.focus({ preventScroll: true });
+  } else {
+    menuButton.focus();
+  }
+}
+
 function completeBossLevel() {
   playSound("exit");
   game.world = 2;
@@ -580,18 +741,18 @@ function completeBossLevel() {
   setMusic("level");
 }
 
-function completeSecondBoss() {
-  game.state = "complete";
+function loadLevelThree() {
+  game.world = 3;
+  game.level = 1;
+  resumeState = null;
   clearControls();
-  setMusic("menu");
-  riftLabel.textContent = "THE RUNE IS GONE";
-  document.getElementById("game-tip").textContent = "✳  THE BRINGER IS GONE. WHAT DID THE RUNE MEAN?";
-  document.getElementById("overlay-kicker").textContent = "LEVEL 2 COMPLETE";
-  document.getElementById("overlay-title").innerHTML = "VICTORY<span>!</span>";
-  document.getElementById("overlay-text").textContent = "The Bringer is gone. A rune appeared, then vanished in a burst of light. Was it a victory—or a warning?";
-  startButton.innerHTML = 'PLAY AGAIN <span aria-hidden="true">↗</span>';
-  overlay.hidden = false;
-  startButton.focus();
+  generateLevel();
+  game.state = "playing";
+  overlay.hidden = true;
+  mainMenu.hidden = false;
+  levelSelect.hidden = true;
+  levelSelectButton.setAttribute("aria-expanded", "false");
+  setMusic("level");
 }
 
 function spawnVictoryChest() {
@@ -613,11 +774,10 @@ function beginVictoryFinale() {
   }
   game.chest.phase = "opening";
   game.chest.timer = 0;
-  game.state = "finale";
   clearControls();
   playSound("exit");
   riftLabel.textContent = "THE CHEST OPENS";
-  document.getElementById("game-tip").textContent = "✳  SOMETHING IS WAITING INSIDE.";
+  document.getElementById("game-tip").textContent = "✳  THE CHEST IS OPENING. KEEP MOVING!";
 }
 
 function updateVictoryFinale() {
@@ -625,24 +785,62 @@ function updateVictoryFinale() {
   const chest = game.chest;
   chest.timer++;
   if (chest.phase === "opening" && chest.timer >= CHEST_OPEN_TICKS) {
-    chest.phase = "rune";
+    chest.phase = "portal";
     chest.timer = 0;
     playSound("unlock");
-    riftLabel.textContent = "THE RUNE IS REVEALED";
-    document.getElementById("game-tip").textContent = "✳  THE RUNE REMEMBERS YOU.";
-  } else if (chest.phase === "rune" && chest.timer >= RUNE_REVEAL_TICKS) {
-    chest.phase = "blinking";
+    riftLabel.textContent = "A PORTAL OPENS";
+    document.getElementById("game-tip").textContent = "✳  THE PORTAL IS PULLING YOU IN!";
+  } else if (chest.phase === "portal" && chest.timer >= PORTAL_OPEN_TICKS) {
+    chest.phase = "sucking";
     chest.timer = 0;
+    chest.playerStart = {
+      x: game.player.x + game.player.w / 2,
+      y: game.player.y + 10
+    };
+    game.state = "finale";
+    clearControls();
     playSound("warning");
-    riftLabel.textContent = "THE RUNE IS FADING";
-    document.getElementById("game-tip").textContent = "✳  IT WON'T STAY.";
-  } else if (chest.phase === "blinking" && chest.timer >= RUNE_BLINK_TICKS) {
-    chest.phase = "exploding";
+    riftLabel.textContent = "THE PORTAL PULLS YOU IN";
+    document.getElementById("game-tip").textContent = "✳  YOU CAN'T ESCAPE THE PORTAL!";
+  } else if (chest.phase === "sucking") {
+    const progress = Math.min(1, chest.timer / PORTAL_SUCTION_TICKS);
+    const eased = progress * progress;
+    const portalX = chest.x + chest.w / 2;
+    const portalY = chest.y - 36;
+    game.player.x = chest.playerStart.x +
+      (portalX - chest.playerStart.x) * eased - game.player.w / 2;
+    game.player.y = chest.playerStart.y +
+      (portalY - chest.playerStart.y) * eased - 10;
+    if (chest.timer >= PORTAL_SUCTION_TICKS) {
+      chest.phase = "exploding";
+      chest.timer = 0;
+      chest.playerHidden = true;
+      playSound("blast");
+      riftLabel.textContent = "THE PORTAL EXPLODES";
+      document.getElementById("game-tip").textContent = "✳  THE PORTAL COLLAPSES.";
+    }
+  } else if (chest.phase === "exploding" && chest.timer >= PORTAL_EXPLOSION_TICKS) {
+    chest.phase = "waiting";
     chest.timer = 0;
-    playSound("blast");
-    riftLabel.textContent = "THE RUNE BREAKS";
-  } else if (chest.phase === "exploding" && chest.timer >= RUNE_EXPLOSION_TICKS) {
-    completeSecondBoss();
+    setMusic("menu");
+    riftLabel.textContent = "PORTAL COLLAPSED";
+  } else if (chest.phase === "waiting" && chest.timer >= LEVEL_TRANSITION_TICKS) {
+    loadLevelThree();
+  }
+}
+
+function updatePortalPull(player, chest) {
+  const progress = Math.min(1, chest.timer / PORTAL_OPEN_TICKS);
+  const strength = 0.004 + progress * 0.12;
+  const portalX = chest.x + chest.w / 2;
+  const portalY = chest.y - 36;
+  const pullX = (portalX - (player.x + player.w / 2)) * strength;
+  const pullY = (portalY - (player.y + 10)) * strength;
+  player.x += pullX;
+  player.y += pullY;
+  if (pullY < 0) {
+    player.vy = Math.min(player.vy, pullY);
+    player.grounded = false;
   }
 }
 
@@ -663,44 +861,11 @@ function showBossDialogue() {
   dialogContinue.focus({ preventScroll: true });
 }
 
-function makeCover() {
-  const platforms = game.platforms.filter(platform => platform.x <= BOSS_PLAYER_MAX_X && platform.x + platform.w <= BOSS_FRONT_X);
+function makeLaserPotion() {
+  const platforms = game.platforms.filter(platform =>
+    platform.h === 16 && platform.x + platform.w <= BOSS_FRONT_X);
   const platform = platforms[randomInt(0, platforms.length - 1)];
-  return { wall: { x: platform.x + platform.w - 14, y: platform.y - 120, w: 14, h: 160 } };
-}
-
-function visibleCover(laser) {
-  const { wall, timer } = laser;
-  const height = wall.h * Math.min(1, timer / COVER_RISE);
-  return { x: wall.x, y: wall.y + wall.h - height, w: wall.w, h: height };
-}
-
-function wallIntersection(start, end, wall) {
-  let enter = 0;
-  let exit = 1;
-  for (const [origin, delta, min, max] of [
-    [start.x, end.x - start.x, wall.x, wall.x + wall.w],
-    [start.y, end.y - start.y, wall.y, wall.y + wall.h]
-  ]) {
-    if (delta === 0) {
-      if (origin < min || origin > max) return null;
-      continue;
-    }
-    const a = (min - origin) / delta;
-    const b = (max - origin) / delta;
-    enter = Math.max(enter, Math.min(a, b));
-    exit = Math.min(exit, Math.max(a, b));
-    if (enter > exit) return null;
-  }
-  return { x: start.x + (end.x - start.x) * enter, y: start.y + (end.y - start.y) * enter };
-}
-
-function laserBeams(laser, player) {
-  const target = { x: player.x + player.w / 2, y: player.y + player.h / 2 };
-  return LASER_EYES.map(start => {
-    const hit = wallIntersection(start, target, visibleCover(laser));
-    return { start, end: hit || target, blocked: hit !== null };
-  });
+  return { x: platform.x + (platform.w - 20) / 2, y: platform.y - 26, w: 20, h: 26 };
 }
 
 function updateBossWarning(boss, elapsed) {
@@ -708,9 +873,11 @@ function updateBossWarning(boss, elapsed) {
   if (boss.laser) {
     if (boss.laser.timer < LASER_WARNING) {
       const seconds = Math.ceil((LASER_WARNING - boss.laser.timer) / 60);
-      message = `EYES CHARGING! HIDE BEHIND THE WALL · ${seconds}`;
+      message = boss.laser.protected ?
+        `SHIELD READY! LASER IN · ${seconds}` :
+        `EYES CHARGING! COLLECT THE SHIELD POTION · ${seconds}`;
     } else {
-      message = "LASER! STAY BEHIND THE WALL";
+      message = boss.laser.protected ? "LASER! SHIELD ACTIVE" : "LASER! COLLECT THE SHIELD POTION";
     }
   } else if (elapsed < BOSS_DURATION - 60 && elapsed % 600 >= 540 &&
     !LASER_STARTS.some(start => elapsed + (600 - elapsed % 600) >= start &&
@@ -753,7 +920,8 @@ function launchRocketWall(boss) {
       vy: 0
     });
   }
-  boss.shotAnimation = 54;
+  boss.shotAnimation = 0;
+  boss.wallFlash = ROCKET_WALL_INTERVAL_TICKS;
   playSound("blast");
 }
 
@@ -779,6 +947,7 @@ function updateBoss() {
     return;
   }
   if (boss.shotAnimation > 0) boss.shotAnimation--;
+  if (boss.wallFlash > 0) boss.wallFlash--;
   boss.remaining--;
   const elapsed = BOSS_DURATION - boss.remaining;
   if (boss.remaining % 60 === 0) updateHud();
@@ -800,7 +969,9 @@ function updateBoss() {
   if (LASER_STARTS.includes(elapsed)) {
     setMusic("laser");
     playSound("warning");
-    boss.laser = { ...makeCover(), timer: 0 };
+    boss.laser = { potion: makeLaserPotion(), protected: false, timer: 0 };
+    boss.shotAnimation = 0;
+    boss.wallFlash = 0;
     boss.rockets = boss.rockets.filter(rocket => rocket.type === "orb");
   }
   if (!boss.laser && elapsed % 600 === 0) {
@@ -821,11 +992,11 @@ function updateBoss() {
       }
     }
   }
-  if (!boss.laser && !boss.wallVolley && !wallFired &&
-    (boss.shotTimer === 54 || elapsed % 600 === 546)) {
+  if (!boss.laser && !boss.wallVolley && !boss.wallFlash && !wallFired &&
+    boss.shotTimer === 54) {
     boss.shotAnimation = 54;
   }
-  if (!boss.laser && !boss.wallVolley && !wallFired) {
+  if (!boss.laser && !boss.wallVolley && !boss.wallFlash && !wallFired) {
     boss.shotTimer--;
     if (boss.shotTimer <= 0) {
       playSound("shot");
@@ -839,13 +1010,16 @@ function updateBoss() {
       boss.shotTimer = Math.max(90, Math.round(180 / difficulty()));
     }
   }
+  if (boss.laser && !boss.laser.protected && overlaps(game.player, boss.laser.potion)) {
+    boss.laser.protected = true;
+    playSound("unlock");
+  }
   const remainingRockets = [];
   for (const rocket of boss.rockets) {
     rocket.x += rocket.vx;
     rocket.y += rocket.vy;
-    if (boss.laser && boss.laser.timer > 0 && overlaps(rocket, visibleCover(boss.laser))) continue;
     const hitbox = rocket.type === "orb" ? orbHitbox(rocket) : rocket;
-    if (overlaps(game.player, hitbox)) {
+    if (overlaps(game.player, hitbox) && !(boss.laser && boss.laser.protected)) {
       endRun();
       return;
     }
@@ -857,7 +1031,7 @@ function updateBoss() {
     if (boss.laser.timer === LASER_WARNING) playSound("blast");
     if (boss.laser.timer >= LASER_WARNING + LASER_DURATION) {
       boss.laser = null;
-    } else if (boss.laser.timer >= LASER_WARNING && laserBeams(boss.laser, game.player).some(beam => !beam.blocked)) {
+    } else if (boss.laser.timer >= LASER_WARNING && !boss.laser.protected) {
       endRun();
       return;
     }
@@ -1023,6 +1197,10 @@ function update() {
     return;
   }
   if (game.state !== "playing") return;
+  if (game.chest && (game.chest.phase === "opening" || game.chest.phase === "portal")) {
+    updateVictoryFinale();
+    if (game.state !== "playing") return;
+  }
   const p = game.player;
   const direction = Number(controls.right) - Number(controls.left);
   if (direction) p.facing = direction;
@@ -1053,14 +1231,15 @@ function update() {
       p.vy = 0;
     }
   }
+  if (game.chest && game.chest.phase === "portal") updatePortalPull(p, game.chest);
   updatePlayerAnimation(p, direction);
   for (const item of game.items) {
     if (!item.collected && overlaps(p, item)) {
       item.collected = true;
-      game.coins++;
+      game.runes++;
       game.score += 10;
-      playSound("coin");
-      if (game.coins === 3) {
+      playSound("rune");
+      if (game.runes === 3) {
         openRift(p);
         playSound("unlock");
       }
@@ -1068,11 +1247,8 @@ function update() {
     }
   }
   for (const hazard of game.hazards) {
-    hazard.x += hazard.vx;
-    if (hazard.x <= hazard.min || hazard.x >= hazard.max) {
-      hazard.x = Math.max(hazard.min, Math.min(hazard.max, hazard.x));
-      hazard.vx *= -1;
-    }
+    if (hazard.type === "enemy") updateMimic(hazard);
+    else movePatrollingHazard(hazard);
     if (overlaps(p, hazard)) {
       endRun();
       return;
@@ -1201,6 +1377,8 @@ function drawBoss(boss) {
   if (boss.phase === "dying") {
     const fadeTick = Math.max(0, boss.deathTick - BOSS_DEATH_FRAMES * BOSS_DEATH_FRAME_TICKS);
     ctx.globalAlpha = 1 - fadeTick / BOSS_FADE_TICKS;
+  } else if (boss.wallFlash > 0 && Math.floor(boss.wallFlash / 6) % 2 === 0) {
+    ctx.filter = "brightness(2.5)";
   }
   ctx.translate(BOSS_X, 0);
   ctx.scale(-1, 1);
@@ -1210,31 +1388,36 @@ function drawBoss(boss) {
 }
 
 function drawLaser(laser) {
-  const { wall, timer } = laser;
+  const { timer } = laser;
   if (timer >= LASER_WARNING) {
     const frame = 9 + Math.floor((timer - LASER_WARNING) / 5) % 6;
-    for (const beam of laserBeams(laser, game.player)) {
-      const dx = beam.end.x - beam.start.x;
-      const dy = beam.end.y - beam.start.y;
+    const target = { x: game.player.x + game.player.w / 2, y: game.player.y + game.player.h / 2 };
+    for (const start of LASER_EYES) {
+      const dx = target.x - start.x;
+      const dy = target.y - start.y;
       ctx.save();
-      ctx.translate(beam.start.x, beam.start.y);
+      ctx.translate(start.x, start.y);
       ctx.rotate(Math.atan2(dy, dx));
       ctx.drawImage(assets.laser, 40, frame * 100 + 16, 260, 36, 0, -7, Math.hypot(dx, dy), 14);
       ctx.restore();
     }
   }
-  const visible = visibleCover(laser);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(visible.x, visible.y, visible.w, visible.h);
-  ctx.clip();
-  ctx.fillStyle = "#3d253b";
-  ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
-  for (let i = 0; i < Math.ceil(wall.h / wall.w); i++) {
-    const stone = i % 2 === 0 ? assets.stone1 : assets.stone2;
-    ctx.drawImage(stone, wall.x, wall.y + wall.h - (i + 1) * wall.w, wall.w, wall.w);
+  if (!laser.protected) {
+    const potion = laser.potion;
+    ctx.save();
+    ctx.shadowColor = "#8fffea";
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "#f3d9a3";
+    ctx.fillRect(potion.x + 7, potion.y, 6, 5);
+    ctx.fillStyle = "#b5fff1";
+    ctx.fillRect(potion.x + 5, potion.y + 5, 10, 4);
+    ctx.fillRect(potion.x + 2, potion.y + 9, 16, 15);
+    ctx.fillStyle = "#42cbb6";
+    ctx.fillRect(potion.x + 4, potion.y + 14, 12, 8);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(potion.x + 5, potion.y + 11, 3, 5);
+    ctx.restore();
   }
-  ctx.restore();
 }
 
 function drawPlatform(platform) {
@@ -1264,73 +1447,57 @@ function drawPlatform(platform) {
 }
 
 function drawVictoryChest(chest) {
-  const openProgress = chest.phase === "closed" ? 0 :
-    chest.phase === "opening" ? Math.min(1, chest.timer / CHEST_OPEN_TICKS) : 1;
   const centerX = chest.x + chest.w / 2;
-  const runeY = chest.y - 36;
+  const portalY = chest.y - 36;
+  const chestFrame = chest.phase === "closed" ? 0 :
+    chest.phase === "opening" ? Math.min(CHEST_FRAME_COUNT - 1, Math.floor(chest.timer / CHEST_FRAME_TICKS)) :
+      CHEST_FRAME_COUNT - 1;
+  const portalVisible = chest.phase === "portal" || chest.phase === "sucking" || chest.phase === "exploding";
 
   ctx.save();
-  if (openProgress > 0) {
-    const glow = ctx.createRadialGradient(centerX, runeY, 4, centerX, runeY, 74);
+  if (chest.phase === "opening" || portalVisible) {
+    const glow = ctx.createRadialGradient(centerX, portalY, 4, centerX, portalY, 74);
     glow.addColorStop(0, "#e6b9ff88");
     glow.addColorStop(1, "#b46aff00");
     ctx.fillStyle = glow;
-    ctx.fillRect(centerX - 76, runeY - 76, 152, 152);
+    ctx.fillRect(centerX - 76, portalY - 76, 152, 152);
   }
 
-  ctx.fillStyle = "#39231f";
-  ctx.fillRect(chest.x + 3, chest.y + 13, chest.w - 6, chest.h - 13);
-  ctx.fillStyle = "#9c552d";
-  ctx.fillRect(chest.x + 7, chest.y + 18, chest.w - 14, chest.h - 23);
-  ctx.fillStyle = "#d49a48";
-  ctx.fillRect(chest.x, chest.y + 15, chest.w, 5);
-  ctx.fillRect(chest.x + 7, chest.y + chest.h - 8, chest.w - 14, 4);
-  if (openProgress === 0) {
-    ctx.fillStyle = "#f4cf70";
-    ctx.fillRect(centerX - 4, chest.y + 22, 8, 12);
-  } else {
-    ctx.fillStyle = "#24192b";
-    ctx.fillRect(chest.x + 8, chest.y + 15, chest.w - 16, 8);
-  }
+  ctx.drawImage(assets.chest, chestFrame * 64 + 16, 3 * 64, 64, 64,
+    centerX - 40, chest.y + chest.h - 80, 80, 80);
 
-  ctx.save();
-  ctx.translate(centerX, chest.y + 17);
-  ctx.rotate(-openProgress * 0.9);
-  ctx.fillStyle = "#5f3428";
-  ctx.fillRect(-chest.w / 2, -13, chest.w, 16);
-  ctx.fillStyle = "#b56b37";
-  ctx.fillRect(-chest.w / 2 + 5, -11, chest.w - 10, 8);
-  ctx.fillStyle = "#e2b453";
-  ctx.fillRect(-chest.w / 2, 1, chest.w, 4);
-  ctx.restore();
-  ctx.restore();
-
-  if (chest.phase !== "rune" && chest.phase !== "blinking" && chest.phase !== "exploding") return;
-  const progress = chest.phase === "exploding" ? chest.timer / RUNE_EXPLOSION_TICKS : 0;
-  const visible = chest.phase !== "blinking" || Math.floor(chest.timer / 6) % 2 === 0;
-  const size = 80 + progress * 56;
-  const frame = Math.floor(chest.timer / RUNE_FRAME_TICKS) % RUNE_FRAME_COUNT;
-  ctx.save();
-  if (visible || chest.phase === "exploding") {
-    ctx.globalAlpha = chest.phase === "exploding" ? 1 - progress : 1;
+  if (portalVisible) {
+    const explosionProgress = chest.phase === "exploding" ?
+      Math.min(1, chest.timer / PORTAL_EXPLOSION_TICKS) : 0;
+    const portalProgress = chest.phase === "portal" ?
+      Math.min(1, chest.timer / PORTAL_OPEN_TICKS) : 1;
+    const size = chest.phase === "portal" ? 38 + portalProgress * 58 :
+      chest.phase === "exploding" ? 80 + explosionProgress * 56 :
+        92 + Math.sin(chest.timer * 0.12) * 4;
+    const frame = Math.floor(chest.timer / PORTAL_FRAME_TICKS) % PORTAL_FRAME_COUNT;
+    ctx.save();
+    if (chest.phase === "exploding") ctx.globalAlpha = 1 - explosionProgress;
     ctx.shadowColor = "#d6a1ff";
     ctx.shadowBlur = 14;
+    ctx.translate(centerX, portalY);
+    if (chest.phase !== "exploding") ctx.rotate(chest.timer * 0.035);
     ctx.drawImage(assets.arcaneRune, frame * 64, 0, 64, 64,
-      centerX - size / 2, runeY - size / 2, size, size);
-  }
-  if (chest.phase === "exploding") {
-    ctx.globalAlpha = 1 - progress;
-    ctx.fillStyle = "#fff2c2";
-    ctx.beginPath();
-    ctx.arc(centerX, runeY, progress * 32, 0, Math.PI * 2);
-    ctx.fill();
-    for (let i = 0; i < 12; i++) {
-      const angle = Math.PI * 2 * i / 12;
-      const distance = progress * (30 + (i % 3) * 12);
-      ctx.fillStyle = i % 2 ? "#e5aaff" : "#fff0a8";
-      ctx.fillRect(centerX + Math.cos(angle) * distance - 2,
-        runeY + Math.sin(angle) * distance - 2, 4, 4);
+      -size / 2, -size / 2, size, size);
+    if (chest.phase === "exploding") {
+      ctx.globalAlpha = 1 - explosionProgress;
+      ctx.fillStyle = "#fff2c2";
+      ctx.beginPath();
+      ctx.arc(0, 0, explosionProgress * 32, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 12; i++) {
+        const angle = Math.PI * 2 * i / 12;
+        const distance = explosionProgress * (30 + (i % 3) * 12);
+        ctx.fillStyle = i % 2 ? "#e5aaff" : "#fff0a8";
+        ctx.fillRect(Math.cos(angle) * distance - 2,
+          Math.sin(angle) * distance - 2, 4, 4);
+      }
     }
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -1347,6 +1514,18 @@ function draw() {
     }
     drawPlatform(p);
   }
+  if (game.world === 3) {
+    const platform = game.platforms[0];
+    ctx.save();
+    ctx.font = "bold 17px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillStyle = "#fff0d0";
+    ctx.shadowColor = "#d6a1ff";
+    ctx.shadowBlur = 8;
+    ctx.fillText("TO BE CONTINUED", platform.x + platform.w / 2, platform.y - 20);
+    ctx.restore();
+  }
   if (game.rift) {
     const rift = game.rift;
     const opening = rift.tick < RIFT_OPEN_FRAMES * RIFT_FRAME_TICKS;
@@ -1357,17 +1536,32 @@ function draw() {
   }
   for (const item of game.items) {
     if (item.collected) continue;
-    const frame = Math.floor(performance.now() / 140) % 4;
-    ctx.drawImage(assets.coin, frame * 10, 0, 10, 10, item.x - 4, item.y, 36, 36);
+    const frame = Math.floor(performance.now() / 100) % 12;
+    ctx.drawImage(assets.rune, frame * 32, 0, 32, 32, item.x, item.y, 20, 20);
   }
   for (const h of game.hazards) {
     const animation = hazardAnimations[h.type];
-    const frame = Math.floor(performance.now() / animation.speed) % animation.frames;
     ctx.save();
-    ctx.translate(h.x + h.w / 2, h.y + h.h);
-    ctx.scale(h.vx < 0 ? -1 : 1, 1);
-    ctx.drawImage(assets[animation.asset], frame * animation.frameWidth + animation.x, animation.y,
-      animation.w, animation.h, -24, -32, 48, 32);
+    if (h.type === "enemy" && h.mimicState.startsWith("transform-")) {
+      const totalFrames = MIMIC_OPENING_FRAMES + MIMIC_TRANSFORM_FRAMES;
+      const step = Math.min(totalFrames - 1, Math.floor(h.transformTick / MIMIC_TRANSFORM_FRAME_TICKS));
+      const frame = h.mimicState === "transform-to-chest" ? totalFrames - 1 - step : step;
+      const image = frame < MIMIC_OPENING_FRAMES ? assets.mimicOpening : assets.mimicTransform;
+      const imageFrame = frame < MIMIC_OPENING_FRAMES ? frame : frame - MIMIC_OPENING_FRAMES;
+      ctx.translate(h.x + h.w / 2, h.y + h.h);
+      ctx.scale(h.facing, 1);
+      ctx.drawImage(image, imageFrame * 146 + 42, 45, 60, 40, -36, -44, 72, 48);
+    } else if (h.type === "enemy" && h.mimicState === "disguised") {
+      ctx.translate(h.x + h.w / 2, h.y + h.h);
+      ctx.scale(h.facing, 1);
+      ctx.drawImage(assets.mimicClosed, 42, 45, 60, 40, -36, -44, 72, 48);
+    } else {
+      const frame = Math.floor(performance.now() / animation.speed) % animation.frames;
+      ctx.translate(h.x + h.w / 2, h.y + h.h);
+      ctx.scale(h.type === "enemy" ? h.facing : h.vx < 0 ? -1 : 1, 1);
+      ctx.drawImage(assets[animation.asset], frame * animation.frameWidth + animation.x, animation.y,
+        animation.w, animation.h, -24, -32, 48, 32);
+    }
     ctx.restore();
   }
   if (game.boss) {
@@ -1407,16 +1601,34 @@ function draw() {
   }
   if (game.chest) drawVictoryChest(game.chest);
   const p = game.player;
-  if (assetsReady) {
+  if (assetsReady && !(game.chest && game.chest.playerHidden)) {
+    if (game.boss && game.boss.laser && game.boss.laser.protected) {
+      ctx.save();
+      ctx.strokeStyle = "#8fffea";
+      ctx.lineWidth = 3;
+      ctx.shadowColor = "#8fffea";
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.ellipse(p.x + p.w / 2, p.y + p.h / 2, 26, 30, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     const animation = animations[p.animation];
     const frame = Math.floor(p.animationTick / animation.speed);
     const index = animation.loop ? frame % animation.frames : Math.min(frame, animation.frames - 1);
     const size = 64;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.translate(p.x + p.w / 2, p.y + p.h);
-    ctx.scale(p.facing, 1);
-    ctx.drawImage(assets.ninja, index * 96, animation.row * 96, 96, 96, -size / 2, -87 * size / 96, size, size);
+    ctx.translate(p.x + p.w / 2, p.y + 10);
+    if (game.chest && game.chest.phase === "sucking") {
+      const progress = Math.min(1, game.chest.timer / PORTAL_SUCTION_TICKS);
+      const scale = 1 - progress;
+      ctx.rotate(progress * Math.PI * 8);
+      ctx.scale(p.facing * scale, scale);
+    } else {
+      ctx.scale(p.facing, 1);
+    }
+    ctx.drawImage(assets.ninja, index * 96, animation.row * 96, 96, 96, -size / 2, -size / 2, size, size);
     ctx.restore();
   }
   ctx.restore();
@@ -1430,11 +1642,14 @@ function syncKeys() {
   }
 }
 window.addEventListener("keydown", event => {
-  if (event.code === "Space" && event.target instanceof Element && event.target.matches("[data-fullscreen-toggle], #sound-button")) return;
+  if (event.code === "Space" && event.target instanceof Element && event.target.matches("[data-fullscreen-toggle], #sound-button, #menu-button")) return;
+  if (event.target instanceof HTMLInputElement && event.target.type === "range") return;
   const control = keyMap[event.code];
   if (!control) return;
   if (game.state !== "playing") {
-    if (game.state !== "dialogue" && game.state !== "finale" && levelSelect.hidden && event.code === "Space" && event.target.tagName !== "BUTTON") {
+    if (game.state === "paused") return;
+    if (game.state !== "dialogue" && game.state !== "finale" &&
+        levelSelect.hidden && event.code === "Space" && event.target.tagName !== "BUTTON") {
       event.preventDefault();
       startRun();
     }
@@ -1452,7 +1667,13 @@ window.addEventListener("keyup", event => {
   syncKeys();
 });
 window.addEventListener("blur", clearControls);
-startButton.addEventListener("click", () => startRun());
+startButton.addEventListener("click", () => {
+  if (game.state === "paused") {
+    resumeGame();
+    return;
+  }
+  startRun();
+});
 bossButton.addEventListener("click", () => startRun(6));
 levelTwoButton.addEventListener("click", () => startRun(1, 2));
 bossTwoButton.addEventListener("click", () => startRun(6, 2));
@@ -1494,6 +1715,7 @@ document.querySelectorAll("[data-control]").forEach(button => {
   button.addEventListener("pointercancel", release);
   button.addEventListener("lostpointercapture", release);
 });
+menuButton.addEventListener("click", openPauseMenu);
 
 generateLevel();
 setMusic("menu");
