@@ -11,7 +11,14 @@ const levelBackButton = document.getElementById("level-back-button");
 const bossButton = document.getElementById("boss-button");
 const levelTwoButton = document.getElementById("level-two-button");
 const levelThreeButton = document.getElementById("level-three-button");
+const levelThreeTwoButton = document.getElementById("level-three-two-button");
+const levelThreeThreeButton = document.getElementById("level-three-three-button");
+const levelThreeFourButton = document.getElementById("level-three-four-button");
+const levelThreeFiveButton = document.getElementById("level-three-five-button");
 const bossTwoButton = document.getElementById("boss-two-button");
+const creditsButton = document.getElementById("credits-button");
+const creditsPanel = document.getElementById("credits-panel");
+const creditsBackButton = document.getElementById("credits-back-button");
 const bossDialog = document.getElementById("boss-dialog");
 const dialogContinue = document.getElementById("dialog-continue");
 const bossWarning = document.getElementById("boss-warning");
@@ -214,6 +221,10 @@ for (const [name, path] of assetEntries) {
       bossButton.disabled = false;
       levelTwoButton.disabled = false;
       levelThreeButton.disabled = false;
+      levelThreeTwoButton.disabled = false;
+      levelThreeThreeButton.disabled = false;
+      levelThreeFourButton.disabled = false;
+      levelThreeFiveButton.disabled = false;
       bossTwoButton.disabled = false;
       assetStatus.hidden = true;
     }
@@ -331,6 +342,14 @@ const LASER_EYES = [
   { x: BOSS_X + 3 * BOSS_SCALE, y: BOSS_IMAGE_Y + 35 * BOSS_SCALE }
 ];
 const game = { state: "start", score: 0, world: 1, level: 1, runes: 0, camera: 0, cameraY: 0, platforms: [], items: [], hazards: [], rift: null, player: null, boss: null, chest: null };
+const WORLD_THREE_HAZARDS = new Map([
+  [2, "rat3"],
+  [4, "larva"],
+  [6, "chimera"],
+  [7, "rat3"],
+  [9, "larva"],
+  [10, "chimera"]
+]);
 let resumeState = null;
 
 function randomInt(min, max) {
@@ -705,15 +724,11 @@ function generateBossLevel() {
 }
 
 function generateWorldThreeLevel() {
-  const hazardTypes = new Map([
-    [2, "rat3"],
-    [4, "larva"],
-    [6, "chimera"],
-    [7, "rat3"],
-    [9, "larva"],
-    [10, "chimera"]
-  ]);
-  const ratPlatforms = new Set([...hazardTypes]
+  if (game.level >= 2) {
+    generateWorldThreeTwoLevel();
+    return;
+  }
+  const ratPlatforms = new Set([...WORLD_THREE_HAZARDS]
     .filter(([, type]) => type === "rat3")
     .map(([index]) => index));
   const platforms = [];
@@ -740,7 +755,7 @@ function generateWorldThreeLevel() {
     const platform = platforms[index];
     return { x: platform.x + platform.w / 2 - 10, y: platform.y - 48, w: 20, h: 20, collected: false };
   });
-  game.hazards = [...hazardTypes].map(([index, type]) => makeHazard(platforms[index], type));
+  game.hazards = [...WORLD_THREE_HAZARDS].map(([index, type]) => makeHazard(platforms[index], type));
   game.boss = null;
   game.chest = null;
   game.rift = null;
@@ -761,6 +776,91 @@ function generateWorldThreeLevel() {
   updateHud();
 }
 
+function generateWorldThreeTwoLevel() {
+  const profiles = {
+    3: { minMoving: 1, maxMoving: 2, ups: 3, downs: 4, initialUps: 4, axis: "x", speedMin: 5, speedMax: 8 },
+    4: { minMoving: 3, maxMoving: 4, ups: 7, downs: 2, axis: "y", speedMin: 5, speedMax: 8 },
+    5: { minMoving: 3, maxMoving: 4, ups: 6, downs: 3, axis: null, speedMin: 7, speedMax: 10 }
+  };
+  const profile = profiles[game.level] || { minMoving: 2, maxMoving: 4, ups: 6, downs: 3, axis: null, speedMin: 5, speedMax: 9 };
+  const movingPlatformIndices = new Set(shuffle([1, 3, 5, 8]).slice(0, randomInt(profile.minMoving, profile.maxMoving)));
+  const mixedAxes = game.level === 5 ? shuffle(["x", "y"]) : [];
+  const elevationSteps = shuffle([
+    ...Array(profile.ups).fill(-1),
+    ...Array(profile.downs).fill(1)
+  ]);
+  elevationSteps.unshift(...Array(profile.initialUps || 2).fill(-1));
+  const platforms = [];
+  const ratPlatforms = new Set([...WORLD_THREE_HAZARDS]
+    .filter(([, type]) => type === "rat3")
+    .map(([index]) => index));
+  for (let index = 0; index < 12; index++) {
+    const previous = platforms[index - 1];
+    const width = randomInt(index === 0 || ratPlatforms.has(index) ? 5 : 3, 6) * PLATFORM_TILE_SIZE;
+    const gapTiles = previous && movingPlatformIndices.has(index - 1) ?
+      8 : randomInt(2, 3);
+    platforms.push({
+      x: previous ? previous.x + previous.w + gapTiles * PLATFORM_TILE_SIZE : 0,
+      y: previous ? previous.y +
+        (elevationSteps[index - 1] < 0 ? -randomInt(48, 64) : randomInt(32, 40)) : 840,
+      w: width,
+      h: 32
+    });
+  }
+
+  const movingPlatforms = [...movingPlatformIndices].map((index, movingIndex) => {
+    const left = platforms[index];
+    const right = platforms[index + 1];
+    const gap = right.x - (left.x + left.w);
+    const width = randomInt(2, 3) * PLATFORM_TILE_SIZE;
+    const axis = profile.axis || mixedAxes[movingIndex] || (Math.random() < 0.5 ? "x" : "y");
+    const range = randomInt(24, 40);
+    const x = left.x + left.w + Math.floor((gap - width) / 2);
+    const y = Math.round((left.y + right.y) / 2);
+    const position = axis === "x" ? x : y;
+    return {
+      x,
+      y,
+      w: width,
+      h: 32,
+      moving: true,
+      axis,
+      direction: Math.random() < 0.5 ? -1 : 1,
+      speed: randomInt(profile.speedMin, profile.speedMax) / 10,
+      min: position - range,
+      max: position + range
+    };
+  });
+  game.worldWidth = platforms[platforms.length - 1].x + platforms[platforms.length - 1].w;
+  game.worldHeight = 900;
+  game.platforms = [...platforms, ...movingPlatforms];
+  game.items = [1, 5, 8].map(index => {
+    const platform = platforms[index];
+    return { x: platform.x + platform.w / 2 - 10, y: platform.y - 48, w: 20, h: 20, collected: false };
+  });
+  game.hazards = [...WORLD_THREE_HAZARDS].map(([index, type]) => makeHazard(platforms[index], type));
+  game.boss = null;
+  game.chest = null;
+  game.rift = null;
+  game.camera = 0;
+  game.cameraY = 0;
+  const start = platforms[0];
+  game.player = {
+    x: start.x + 30,
+    y: start.y - PLAYER_SIZE,
+    w: PLAYER_HITBOX_WIDTH,
+    h: PLAYER_SIZE,
+    vy: 0,
+    grounded: true,
+    supportPlatform: start,
+    facing: 1,
+    animation: "idle",
+    animationTick: 0
+  };
+  game.cameraY = Math.max(0, Math.min(game.worldHeight - HEIGHT, game.player.y - HEIGHT * 0.55));
+  updateHud();
+}
+
 function levelName() {
   return `${game.world}-${game.level}`;
 }
@@ -775,7 +875,8 @@ function updateHud() {
   }
   scoreLabel.textContent = String(game.score).padStart(4, "0");
   levelLabel.textContent = levelName();
-  document.getElementById("game-tip").textContent = game.world === 3 ? "✳  COLLECT RUNES. EVADE THE HIVE CREATURES. FIND THE RIFT." : game.chest ?
+  document.getElementById("game-tip").textContent = game.world === 3 && game.level >= 2 ? "✳  RIDE MOVING PLATFORMS. EVADE THE HIVE CREATURES." :
+    game.world === 3 ? "✳  COLLECT RUNES. EVADE THE HIVE CREATURES. FIND THE RIFT." : game.chest ?
     "✳  THE BRINGER HAS FALLEN. FIND THE CHEST." :
     game.boss ?
       game.boss.phase === "alive" ? (game.world === 2 ? "✳  DODGE THE SMOKE AND PORTAL STRIKES." : "✳  DODGE ROCKETS AND COLLECT POTIONS TO SURVIVE LASERS.") : (game.world === 2 ? "✳  THE BOSS IS DEFEATED." : "✳  THE BOSS IS DEFEATED. FIND THE RIFT.") :
@@ -789,7 +890,7 @@ function updateRiftStatus() {
     const opening = game.rift.tick < RIFT_OPEN_FRAMES * RIFT_FRAME_TICKS;
     const horizontal = game.rift.x + game.rift.w / 2 - (game.player.x + game.player.w / 2);
     let direction = horizontal < 0 ? "←" : "→";
-    if (game.world === 2) {
+    if (game.world === 2 || (game.world === 3 && game.worldHeight > HEIGHT)) {
       const vertical = game.rift.y + game.rift.h - (game.player.y + game.player.h);
       const arrows = [];
       if (Math.abs(vertical) > 24) arrows.push(vertical < 0 ? "↑" : "↓");
@@ -811,11 +912,12 @@ function updateRiftStatus() {
 
 function openRift(player) {
   const center = player.x + player.w / 2;
+  const fixedPlatforms = game.platforms.filter(platform => !platform.moving);
   const distance = platform => Math.max(platform.x - center, 0, center - (platform.x + platform.w)) +
     (game.world === 2 ? Math.abs(platform.y - (player.y + player.h)) : 0);
-  const currentIndex = game.platforms.reduce((best, platform, index) =>
-    distance(platform) < distance(game.platforms[best]) ? index : best, 0);
-  const candidates = game.platforms.filter((platform, index) =>
+  const currentIndex = fixedPlatforms.reduce((best, platform, index) =>
+    distance(platform) < distance(fixedPlatforms[best]) ? index : best, 0);
+  const candidates = fixedPlatforms.filter((platform, index) =>
     index !== currentIndex && Math.abs(index - currentIndex) <= 2 &&
     !game.hazards.some(hazard => hazard.platform === platform && (hazard.vx === 0 || hazard.type === "slime")));
   if (!candidates.length) throw new Error("No suitable platform for the rift.");
@@ -853,7 +955,9 @@ function startRun(level = 1, world = 1) {
   overlay.hidden = true;
   mainMenu.hidden = false;
   levelSelect.hidden = true;
+  creditsPanel.hidden = true;
   levelSelectButton.setAttribute("aria-expanded", "false");
+  creditsButton.setAttribute("aria-expanded", "false");
   setMusic(game.boss ? "boss" : "level");
 }
 
@@ -884,7 +988,9 @@ function openPauseMenu() {
   startButton.innerHTML = 'RESUME <span aria-hidden="true">↗</span>';
   mainMenu.hidden = false;
   levelSelect.hidden = true;
+  creditsPanel.hidden = true;
   levelSelectButton.setAttribute("aria-expanded", "false");
+  creditsButton.setAttribute("aria-expanded", "false");
   overlay.hidden = false;
   startButton.focus();
 }
@@ -1022,6 +1128,7 @@ function jump() {
     playSound("jump");
     game.player.vy = JUMP;
     game.player.grounded = false;
+    game.player.supportPlatform = null;
   }
 }
 
@@ -1375,6 +1482,20 @@ function update() {
     if (game.state !== "playing") return;
   }
   const p = game.player;
+  for (const platform of game.platforms) {
+    if (!platform.moving) continue;
+    const previousPosition = platform[platform.axis];
+    platform[platform.axis] += platform.direction * platform.speed;
+    if (platform[platform.axis] <= platform.min || platform[platform.axis] >= platform.max) {
+      platform[platform.axis] = Math.max(platform.min, Math.min(platform.max, platform[platform.axis]));
+      platform.direction *= -1;
+    }
+    if (p.grounded && p.supportPlatform === platform) {
+      const movement = platform[platform.axis] - previousPosition;
+      if (platform.axis === "x") p.x += movement;
+      else p.y += movement;
+    }
+  }
   const direction = Number(controls.right) - Number(controls.left);
   if (direction) p.facing = direction;
   const maxX = game.boss && game.boss.phase !== "defeated" ? BOSS_PLAYER_MAX_X : game.worldWidth - p.w;
@@ -1391,6 +1512,7 @@ function update() {
   p.vy += GRAVITY;
   p.y += p.vy;
   p.grounded = false;
+  p.supportPlatform = null;
   for (const platform of game.platforms) {
     if (!overlaps(p, platform)) continue;
     const footX = p.x + (p.w - PLAYER_FOOT_WIDTH) / 2;
@@ -1399,6 +1521,7 @@ function update() {
       p.y = platform.y - p.h;
       p.vy = 0;
       p.grounded = true;
+      p.supportPlatform = platform;
     } else if (p.vy < 0 && previousY >= platform.y + platform.h) {
       p.y = platform.y + platform.h;
       p.vy = 0;
@@ -1873,7 +1996,7 @@ window.addEventListener("keydown", event => {
   if (game.state !== "playing") {
     if (game.state === "paused") return;
     if (game.state !== "dialogue" && game.state !== "finale" &&
-        levelSelect.hidden && event.code === "Space" && event.target.tagName !== "BUTTON") {
+        levelSelect.hidden && creditsPanel.hidden && event.code === "Space" && event.target.tagName !== "BUTTON") {
       event.preventDefault();
       startRun();
     }
@@ -1901,6 +2024,10 @@ startButton.addEventListener("click", () => {
 bossButton.addEventListener("click", () => startRun(6));
 levelTwoButton.addEventListener("click", () => startRun(1, 2));
 levelThreeButton.addEventListener("click", () => startRun(1, 3));
+levelThreeTwoButton.addEventListener("click", () => startRun(2, 3));
+levelThreeThreeButton.addEventListener("click", () => startRun(3, 3));
+levelThreeFourButton.addEventListener("click", () => startRun(4, 3));
+levelThreeFiveButton.addEventListener("click", () => startRun(5, 3));
 bossTwoButton.addEventListener("click", () => startRun(6, 2));
 levelSelectButton.addEventListener("click", () => {
   playSound("click");
@@ -1915,6 +2042,20 @@ levelBackButton.addEventListener("click", () => {
   mainMenu.hidden = false;
   levelSelectButton.setAttribute("aria-expanded", "false");
   levelSelectButton.focus();
+});
+creditsButton.addEventListener("click", () => {
+  playSound("click");
+  mainMenu.hidden = true;
+  creditsPanel.hidden = false;
+  creditsButton.setAttribute("aria-expanded", "true");
+  creditsBackButton.focus();
+});
+creditsBackButton.addEventListener("click", () => {
+  playSound("click");
+  creditsPanel.hidden = true;
+  mainMenu.hidden = false;
+  creditsButton.setAttribute("aria-expanded", "false");
+  creditsButton.focus();
 });
 document.querySelector("[data-fullscreen-toggle]").addEventListener("click", () => playSound("click"));
 dialogContinue.addEventListener("click", () => {

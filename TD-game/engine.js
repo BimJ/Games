@@ -6,169 +6,224 @@ document.getElementById('game-title').textContent = GAME_TITLE;
 
 /* ======================= Konfiguration ======================= */
 const CELL = 40;
+const WORLD_TILE_SIZE = 84;
 const COLS = 24;
 const ROWS = 15;
 const MAX_WAVE = 15;
 const START_LIVES = 20;
 const START_GOLD = 160;
+const PORTAL_FRAME_WIDTH = 440;
+const PORTAL_FRAME_HEIGHT = 620;
+const PORTAL_OPEN_TIME = 0.35;
+const PORTAL_CLOSE_TIME = 0.8;
+const BASE_FRAME_WIDTH = 440;
+const BASE_HIT_FRAME_TIME = 0.14;
 
-const PATH_CELLS = [
-  [0, 2], [5, 2], [5, 7], [2, 7], [2, 12], [10, 12], [10, 4],
-  [14, 4], [14, 10], [18, 10], [18, 2], [23, 2],
-];
-const WAYPOINTS = PATH_CELLS.map(([c, r]) => ({ x: c * CELL + CELL / 2, y: r * CELL + CELL / 2 }));
-
-const pathSet = new Set();
-for (let i = 0; i < PATH_CELLS.length - 1; i++) {
-  let [c, r] = PATH_CELLS[i];
-  const [tc, tr] = PATH_CELLS[i + 1];
-  const dc = Math.sign(tc - c), dr = Math.sign(tr - r);
-  while (c !== tc || r !== tr) { pathSet.add(c + ',' + r); c += dc; r += dr; }
-  pathSet.add(tc + ',' + tr);
-}
-
-const SCENERY = [
-  { src: 'assets/atmosphere/stone-garden.png', x: 320, y: 95, w: 72, h: 60 },
-  { src: 'assets/atmosphere/stone-garden.png', x: 820, y: 355, w: 64, h: 54 },
-  { src: 'assets/atmosphere/house-market.png', x: 268, y: 8, w: 150, h: 118, collision: { x: 268, y: 8, w: 150, h: 110 } },
-  { src: 'assets/atmosphere/house-stall.png', x: 620, y: 4, w: 105, h: 156, collision: { x: 620, y: 4, w: 105, h: 140 } },
-  { src: 'assets/atmosphere/house-brick.png', x: 786, y: 224, w: 105, h: 163, collision: { x: 786, y: 224, w: 105, h: 148 } },
-  { src: 'assets/atmosphere/village-props.png', x: 475, y: 38, w: 110, h: 58 },
-];
-
-const blockedCells = new Set();
-
-function rebuildBlockedCells() {
-  blockedCells.clear();
-  for (const item of SCENERY) {
-    if (!item.collision) continue;
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const x = c * CELL + CELL / 2, y = r * CELL + CELL / 2;
-        if (x < item.collision.x || x >= item.collision.x + item.collision.w ||
-            y < item.collision.y || y >= item.collision.y + item.collision.h) continue;
-        const sx = Math.floor((x - item.x) * item.image.naturalWidth / item.w);
-        const sy = Math.floor((y - item.y) * item.image.naturalHeight / item.h);
-        const alpha = item.alpha ? item.alpha[(sy * item.image.naturalWidth + sx) * 4 + 3] : 255;
-        if (alpha > 64) blockedCells.add(c + ',' + r);
-      }
+function createRoute(previousRoute) {
+  const pick = values => values[Math.floor(Math.random() * values.length)];
+  const startingRows = [2, 3, 4, 10, 11, 12].filter(row => !previousRoute || row !== previousRoute.cells[0][1]);
+  let c = 0, r = pick(startingRows);
+  const cells = [[c, r]];
+  const add = (targetC, targetR) => {
+    while (c !== targetC || r !== targetR) {
+      c += Math.sign(targetC - c);
+      r += Math.sign(targetR - r);
+      cells.push([c, r]);
     }
+  };
+  const columns = Math.random() < 0.5 ? [3, 8, 13, 18] : [3, 7, 11, 15, 19];
+  for (const column of columns) {
+    add(column + Math.floor(Math.random() * 2), r);
+    add(c, pick(r < 7 ? [10, 11, 12] : [2, 3, 4]));
   }
+  add(COLS - 1, r);
+  if (Math.random() < 0.5) cells.forEach(cell => { cell[0] = COLS - 1 - cell[0]; });
+  return {
+    cells,
+    pathSet: new Set(cells.map(([col, row]) => `${col},${row}`)),
+    waypoints: cells.map(([col, row]) => ({ x: col * CELL + CELL / 2, y: row * CELL + CELL / 2 })),
+  };
 }
-
-for (const item of SCENERY) {
-  item.image = new Image();
-  item.image.onerror = () => console.error(`Kunde inte läsa kartdekorationen: ${item.src}`);
-  if (item.collision) {
-    item.image.onload = () => {
-      const mask = document.createElement('canvas');
-      mask.width = item.image.naturalWidth;
-      mask.height = item.image.naturalHeight;
-      const maskContext = mask.getContext('2d');
-      maskContext.drawImage(item.image, 0, 0);
-      item.alpha = maskContext.getImageData(0, 0, mask.width, mask.height).data;
-      rebuildBlockedCells();
-    };
-  }
-  item.image.src = item.src;
-}
-rebuildBlockedCells();
 
 const ENEMY_TYPES = {
-  grunt:  { hp: 32,  speed: 55,  gold: 5,   color: '#7cb342', r: 11, leak: 1, armor: 0, sprite: 'rat-run' },
-  runner: { hp: 22,  speed: 100, gold: 6,   color: '#ffb300', r: 9,  leak: 1, armor: 0, sprite: 'bat-fly' },
-  tank:   { hp: 130, speed: 36,  gold: 14,  color: '#8d6e63', r: 14, leak: 2, armor: 0.4, sprite: 'slime-walk' },
-  boss:   { hp: 900, speed: 30,  gold: 120, color: '#7b1fa2', r: 20, leak: 5, armor: 0.3, boss: true, sprite: 'mimic-walk' },
+  grunt:  { name: 'Rat', hp: 32, speed: 55, gold: 5, color: '#8f7463', r: 11, leak: 1, armor: 0, spriteCol: 0, spriteRow: 0, spriteWidth: 52 },
+  runner: { name: 'Raven (Flying)', hp: 22, speed: 100, gold: 6, color: '#34485e', r: 9, leak: 1, armor: 0, spriteCol: 0, spriteRow: 3, spriteWidth: 54, flying: true },
+  tank:   { name: 'Armored Boar', hp: 130, speed: 36, gold: 14, color: '#8d6e63', r: 14, leak: 2, armor: 0.4, spriteCol: 4, spriteRow: 0, spriteWidth: 58 },
+  boss:   { name: 'Boss', hp: 900, speed: 30, gold: 120, color: '#6b9b48', r: 20, leak: 5, armor: 0.3, spriteCol: 4, spriteRow: 3, spriteWidth: 68, boss: true },
 };
 
-const ENEMY_SPRITES = {};
-for (const [kind, type] of Object.entries(ENEMY_TYPES)) {
+function loadWorldImage(src) {
   const image = new Image();
-  image.onerror = () => console.error(`Kunde inte läsa monsterbilden: ${type.sprite}`);
-  image.src = `assets/monsters/${type.sprite}.png`;
-  ENEMY_SPRITES[kind] = image;
+  image.onerror = () => console.error(`Could not load world artwork: ${src}`);
+  image.src = src;
+  return image;
 }
 
-const PATH_TILE = new Image();
-PATH_TILE.onerror = () => console.error('Kunde inte läsa PALands-markplattan.');
-PATH_TILE.src = 'assets/tiles/palands-dirt.png';
-
-const GROUND_TILE = new Image();
-GROUND_TILE.onerror = () => console.error('Kunde inte läsa PALands-stenmarken.');
-GROUND_TILE.src = 'assets/tiles/palands-stone.png';
-
-const PORTAL_ACTIVE = new Image();
-PORTAL_ACTIVE.onerror = () => console.error('Kunde inte läsa portalens aktiva sprite.');
-PORTAL_ACTIVE.src = 'assets/portal/portal-electric.png';
-
-const PORTAL_CLOSING = new Image();
-PORTAL_CLOSING.onerror = () => console.error('Kunde inte läsa portalens stängningsanimation.');
-PORTAL_CLOSING.src = 'assets/portal/portal-electric-close.png';
+// The portal and base frames in each supplied sheet are not evenly spaced.
+const WORLDS = [
+  { name: 'Rural World', file: 'rural', names: ['Rat', 'Raven (Flying)', 'Armored Boar', 'Ogre Boss'], facesLeft: [], portalFrames: [10, 450, 889, 1330, 1770, 2210], baseFrames: [0, 439, 880, 1321, 1760, 2202] },
+  { name: 'Enchanted Forest', file: 'forest', names: ['Sapling', 'Fairy (Flying)', 'Crystal Golem', 'Forest Guardian Boss'], facesLeft: ['runner', 'tank', 'boss'], portalFrames: [7, 447, 888, 1329, 1771, 2215], baseFrames: [3, 443, 882, 1321, 1760, 2200] },
+  { name: 'Undead Realm', file: 'undead', names: ['Skeleton', 'Gargoyle (Flying)', 'Abomination', 'Death Knight Boss'], facesLeft: ['tank', 'boss'], portalFrames: [8, 448, 888, 1330, 1770, 2211], baseFrames: [0, 429, 869, 1309, 1749, 2190] },
+  { name: 'Angel Realm', file: 'angel', names: ['Cherub', 'Griffin (Flying)', 'Golden Guardian', 'Archangel Boss'], facesLeft: ['grunt', 'boss'], portalFrames: [13, 453, 890, 1330, 1768, 2206], baseFrames: [12, 452, 891, 1331, 1769, 2208] },
+].map(world => ({
+  ...world,
+  background: loadWorldImage(`assets/world/${world.file}.jpg`),
+  road: loadWorldImage(`assets/world/${world.file}-road.png`),
+  monsters: loadWorldImage(`assets/monsters/${world.file}.png`),
+  portal: loadWorldImage(`assets/world/${world.file}-portal.png`),
+  base: loadWorldImage(`assets/world/${world.file}-base.png`),
+}));
 
 const GAME_AUDIO = (() => {
   let enabled = true;
-  let started = false;
-  const ambience = new Audio('assets/audio/deep_forest_loop_01.wav');
+  let suspended = true;
+  let waveActive = false;
+  let pendingWaveHorn = false;
+  let worldIndex = -1;
+  let ambience = null;
+  const ambienceFiles = ['green_valley', 'deep_forest', 'cursed_graveyard', 'frozen_pass'];
+  const towerSounds = {
+    humans: ['arrow_shot_level_{level}', 'ballista_shot', 'cannon_shot_level_{level}', 'magic_shot_level_{level}'],
+    elves: ['poison_shot', 'magic_shot_level_{level}', 'frost_shot', 'catapult_launch'],
+    orcs: ['ballista_shot', 'catapult_launch', 'fire_shot', 'countdown_tick'],
+    dwarves: ['ballista_shot', 'cannon_shot_level_{level}', 'chain_lightning', 'fire_shot'],
+  };
+  const effects = new Set();
+  const towerEffects = new Map();
+  const lastTowerSound = new Map();
   const drums = new Audio('assets/audio/war_drums_loop_01.wav');
-  ambience.loop = true;
-  ambience.volume = 0.3;
   drums.loop = true;
-  drums.volume = 0.16;
+  drums.volume = 0.12;
 
-  function play(audio) {
+  function play(audio, onFailure) {
     const result = audio.play();
     if (result && typeof result.catch === 'function') {
-      result.catch(error => console.warn(`Kunde inte spela ljudet ${audio.src}`, error));
+      result.catch(error => {
+        if (onFailure) onFailure();
+        console.warn(`Could not play audio ${audio.src}`, error);
+      });
     }
   }
 
-  function effect(file, volume) {
-    if (!enabled) return;
-    const audio = new Audio(`assets/audio/${file}`);
+  function syncLoops() {
+    if (!enabled || suspended) {
+      if (ambience) ambience.pause();
+      drums.pause();
+      return;
+    }
+    if (ambience && ambience.paused) play(ambience);
+    if (waveActive) {
+      if (drums.paused) play(drums);
+    } else drums.pause();
+  }
+
+  function stopEffects() {
+    for (const audio of effects) audio.pause();
+    effects.clear();
+    towerEffects.clear();
+  }
+
+  function effect(name, volume, tower = false) {
+    if (!enabled || suspended) return;
+    if (tower) {
+      const now = performance.now();
+      const sameSound = Array.from(towerEffects.values()).filter(sound => sound === name).length;
+      if (towerEffects.size >= 8 || sameSound >= 2 || now - (lastTowerSound.get(name) || -Infinity) < 150) return;
+      lastTowerSound.set(name, now);
+    }
+    const variant = String(1 + Math.floor(Math.random() * 3)).padStart(2, '0');
+    const audio = new Audio(`assets/audio/${name}_${variant}.wav`);
     audio.volume = volume;
-    play(audio);
+    effects.add(audio);
+    if (tower) towerEffects.set(audio, name);
+    const remove = () => { effects.delete(audio); towerEffects.delete(audio); };
+    audio.addEventListener('ended', remove, { once: true });
+    audio.addEventListener('error', remove, { once: true });
+    play(audio, remove);
   }
 
   return {
-    start() {
-      started = true;
-      if (enabled) play(ambience);
+    start(nextWorld, activeWave, paused) {
+      if (worldIndex !== nextWorld) {
+        if (ambience) ambience.pause();
+        worldIndex = nextWorld;
+        ambience = new Audio(`assets/audio/${ambienceFiles[worldIndex]}_loop_01.wav`);
+        ambience.loop = true;
+        ambience.volume = 0.3;
+      }
+      waveActive = activeWave;
+      suspended = paused;
+      syncLoops();
+      if (!activeWave) pendingWaveHorn = false;
+      else if (pendingWaveHorn && enabled && !suspended) {
+        pendingWaveHorn = false;
+        effect('warhorn', 0.5);
+      }
     },
     setWave(active) {
-      if (!enabled || !started) return;
-      if (active) play(drums);
-      else drums.pause();
+      waveActive = active;
+      syncLoops();
     },
-    portalOpening() { effect('gate_opening_01.wav', 0.55); },
-    portalClosing() { effect('gate_closing_01.wav', 0.55); },
-    waveHorn() { effect('warhorn_01.wav', 0.55); },
+    portalOpening() { effect('gate_opening', 0.4); },
+    portalClosing() { effect('gate_closing', 0.35); },
+    waveHorn() {
+      if (enabled && suspended) pendingWaveHorn = true;
+      else effect('warhorn', 0.5);
+    },
+    bossIncoming() { effect('boss_incoming', 0.7); },
+    waveCleared() { effect('wave_cleared', 0.45); },
+    victory() { effect('victory', 0.55); },
+    defeat() { effect('defeat', 0.55); },
+    placeTower() { effect('place_tower', 0.35); },
+    upgradeTower() { effect('upgrade_tower', 0.35); },
+    sellTower() { effect('sell_tower', 0.35); },
+    towerShot(race, slot, level) {
+      effect(towerSounds[race][slot].replace('{level}', level), 0.16, true);
+    },
     toggle() {
       enabled = !enabled;
-      if (enabled && started) {
-        play(ambience);
-        if (G && G.waveActive) play(drums);
-      } else {
-        ambience.pause();
-        drums.pause();
-      }
+      if (!enabled) { pendingWaveHorn = false; stopEffects(); }
+      syncLoops();
       return enabled;
     },
     pause() {
-      ambience.pause();
-      drums.pause();
+      suspended = true;
+      stopEffects();
+      syncLoops();
     },
   };
 })();
 
+const WAVE_COMPOSITION = [
+  { grunt: 8 },
+  { grunt: 12 },
+  { grunt: 10, runner: 4 },
+  { grunt: 14, runner: 6 },
+  { grunt: 8, tank: 2 },
+  { grunt: 12, runner: 8, tank: 2 },
+  { runner: 16 },
+  { grunt: 16, runner: 6, tank: 4 },
+  { grunt: 10, runner: 12, tank: 5 },
+  { grunt: 12, tank: 8 },
+  { grunt: 20, runner: 12, tank: 4 },
+  { runner: 20, tank: 6 },
+  { grunt: 24, runner: 14, tank: 8 },
+  { grunt: 16, runner: 16, tank: 10 },
+  { grunt: 15, runner: 10, tank: 6, boss: 1 },
+];
+
 function buildWave(n) {
-  const list = [];
-  const hpScale = 1 + (n - 1) * 0.22;
-  for (let i = 0; i < 6 + n * 2; i++) list.push('grunt');
-  if (n >= 3) for (let i = 0; i < n; i++) list.push('runner');
-  if (n >= 5) for (let i = 0; i < Math.floor(n / 2); i++) list.push('tank');
-  if (n % 5 === 0) list.push('boss');
-  list.sort((a, b) => (a === 'boss') - (b === 'boss') || Math.random() - 0.5);
-  return { list, hpScale };
+  const composition = WAVE_COMPOSITION[n - 1];
+  const entries = [];
+  for (const [kind, count] of Object.entries(composition)) {
+    if (kind === 'boss') continue;
+    // Spread each type across the wave with a randomized position in each interval.
+    for (let i = 0; i < count; i++) entries.push({ kind, position: (i + Math.random()) / count });
+  }
+  entries.sort((a, b) => a.position - b.position);
+  const list = entries.map(entry => entry.kind);
+  for (let i = 0; i < (composition.boss || 0); i++) list.push('boss');
+  return { list, hpScale: 1 + (n - 1) * 0.22 };
 }
 
 /* ======================= Hjälpfunktioner ======================= */
@@ -195,8 +250,12 @@ function tickLive(tm) {
 
 function demoFx(tm) {
   const ph = tm % 2.2;
-  const k = ph < 0.35 ? 1 - ph / 0.35 : 0;
-  return { recoil: k, flash: k, alt: Math.floor(tm / 2.2) % 2, active: true };
+  return {
+    charging: ph >= 1.05 && ph < 1.35,
+    flash: ph >= 1.35 && ph < 1.5 ? 1 : 0,
+    recoil: ph >= 1.5 && ph < 1.75 ? .5 : 0,
+    active: false,
+  };
 }
 
 function towerCanvas(race, slot, level, px) {
@@ -207,26 +266,48 @@ function towerCanvas(race, slot, level, px) {
   return cv;
 }
 
+function drawMonsterSprite(c, enemy, world, kind, x, y, width, angle, animation, flash = false) {
+  if (!world.monsters.complete || !world.monsters.naturalWidth) return false;
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const horizontal = Math.abs(dx) > Math.abs(dy);
+  const row = enemy.spriteRow + (horizontal ? 1 : dy > 0 ? 0 : 2);
+  const col = enemy.spriteCol + Math.floor(animation) % 4;
+  const height = width * 252 / 336;
+  c.save();
+  c.translate(x, y);
+  if (horizontal && (dx < 0) !== world.facesLeft.includes(kind)) c.scale(-1, 1);
+  if (flash) c.filter = 'brightness(0) invert(1)';
+  c.drawImage(world.monsters, col * 336, row * 252, 336, 252, -width / 2, -height / 2, width, height);
+  c.restore();
+  return true;
+}
+
 /* ======================= Spelstate ======================= */
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 
 let selectedRace = 'humans';
+let selectedWorld = 0;
 let G = null;
 
-function newGame(raceKey) {
+function newGame(raceKey, worldIndex) {
+  const route = createRoute(G && G.route);
+  selectedWorld = worldIndex;
+  document.getElementById('world-select').value = String(worldIndex);
+  document.querySelector('.start-scene').src = WORLDS[worldIndex].background.src;
   G = {
-    race: raceKey, lives: START_LIVES, gold: START_GOLD, wave: 0, waveActive: false,
+    race: raceKey, worldIndex, route, lives: START_LIVES, gold: START_GOLD, wave: 0, waveActive: false,
     queue: [], spawnTimer: 0, hpScale: 1,
     portal: { state: 'open', elapsed: 0 },
+    base: { hitElapsed: null },
     enemies: [], towers: [], projectiles: [], effects: [], parts: [], zones: [],
     speed: 1, paused: false, over: false, time: 0,
     placing: null, selected: null, mouse: { x: -1, y: -1, inside: false },
   };
-  document.getElementById('btn-pause').textContent = '⏸ Paus';
+  document.getElementById('btn-pause').textContent = '⏸ Pause';
   document.getElementById('btn-speed').textContent = '⏩ x1';
-  GAME_AUDIO.start();
-  GAME_AUDIO.setWave(false);
+  GAME_AUDIO.pause();
+  GAME_AUDIO.start(worldIndex, false, false);
   GAME_AUDIO.portalOpening();
   closeOverlay();
   buildTowerButtons();
@@ -251,7 +332,7 @@ function buildRaceCards() {
       }
     });
     card.appendChild(cv);
-    card.insertAdjacentHTML('beforeend', `<h3>${race.name}</h3><div class="sv">${race.sv}</div>`);
+    card.insertAdjacentHTML('beforeend', `<h3>${race.name}</h3>`);
     card.addEventListener('click', () => {
       selectedRace = key;
       raceSelectEl.querySelectorAll('.race-card').forEach(el => el.classList.toggle('selected', el === card));
@@ -266,7 +347,7 @@ function buildGuide() {
   Object.entries(RACES).forEach(([key, race]) => {
     const sec = document.createElement('section');
     sec.className = 'guide-race';
-    sec.innerHTML = `<h3>${race.name} <span>${race.sv}</span></h3>`;
+    sec.innerHTML = `<h3>${race.name}</h3>`;
     const grid = document.createElement('div');
     grid.className = 'guide-grid';
     race.towers.forEach((d, slot) => {
@@ -282,8 +363,8 @@ function buildGuide() {
       cell.insertAdjacentHTML('beforeend',
         `<div class="gnames">${d.names.join(' → ')}</div>
          <div class="gtxt"><b>Attack:</b> ${d.atk}</div>
-         <div class="gtxt"><b>Nivå 2:</b> ${d.up[0]}</div>
-         <div class="gtxt"><b>Nivå 3:</b> ${d.up[1]}</div>`);
+         <div class="gtxt"><b>Level 2:</b> ${d.up[0]}</div>
+         <div class="gtxt"><b>Level 3:</b> ${d.up[1]}</div>`);
       grid.appendChild(cell);
     });
     sec.appendChild(grid);
@@ -291,23 +372,121 @@ function buildGuide() {
   });
 }
 
-document.getElementById('start-btn').addEventListener('click', () => {
-  document.getElementById('start-screen').classList.add('hidden');
-  document.getElementById('game-screen').classList.remove('hidden');
+function buildMonsterGuide() {
+  const el = document.getElementById('monster-guide-body');
+  const world = WORLDS[gameScreen.classList.contains('hidden') ? selectedWorld : G.worldIndex];
+  document.getElementById('monster-guide-title').textContent = `Monster Facts – ${world.name}`;
+  el.innerHTML = '';
+  Object.entries(ENEMY_TYPES).forEach(([kind, enemy], index) => {
+    const cell = document.createElement('div');
+    cell.className = 'guide-cell monster-card';
+    const cv = document.createElement('canvas');
+    cv.width = 120; cv.height = 90;
+    addLive(cv, (c, tm) => drawMonsterSprite(c, enemy, world, kind, 60, 45, 110, Math.PI / 2, tm * 7));
+    cell.appendChild(cv);
+    cell.insertAdjacentHTML('beforeend', `<h3>${world.names[index]}</h3>
+      <div class="gtxt"><b>Base health:</b> ${enemy.hp}</div>
+      <div class="gtxt"><b>Speed:</b> ${enemy.speed}</div>
+      <div class="gtxt"><b>Armor:</b> ${enemy.armor * 100}%</div>
+      <div class="gtxt"><b>Gold:</b> ${enemy.gold}</div>
+      <div class="gtxt"><b>Lives lost if it escapes:</b> ${enemy.leak}</div>`);
+    el.appendChild(cell);
+  });
+}
+
+const startScreen = document.getElementById('start-screen');
+const gameScreen = document.getElementById('game-screen');
+const gameMenu = document.getElementById('game-menu');
+const guide = document.getElementById('guide');
+const monsterGuide = document.getElementById('monster-guide');
+const credits = document.getElementById('credits');
+const continueBtn = document.getElementById('continue-btn');
+const menuBtn = document.getElementById('btn-menu');
+let guideReturnFocus = null;
+let monsterGuideReturnFocus = null;
+let creditsReturnFocus = null;
+
+function showGame() {
+  startScreen.classList.add('hidden');
+  gameScreen.classList.remove('hidden');
   document.getElementById('hud-max').textContent = MAX_WAVE;
-  newGame(selectedRace);
+  lastTs = performance.now();
+}
+
+function resumeGame() {
+  gameMenu.classList.add('hidden');
+  showGame();
+  GAME_AUDIO.start(G.worldIndex, G.waveActive && !G.over, G.paused);
+  menuBtn.focus();
+}
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  showGame();
+  newGame(selectedRace, selectedWorld);
   lastTs = performance.now();
 });
-document.getElementById('btn-menu').addEventListener('click', () => {
+document.getElementById('world-select').addEventListener('change', event => {
+  selectedWorld = Number(event.target.value);
+  document.querySelector('.start-scene').src = WORLDS[selectedWorld].background.src;
+});
+continueBtn.addEventListener('click', resumeGame);
+menuBtn.addEventListener('click', () => {
   GAME_AUDIO.pause();
-  document.getElementById('game-screen').classList.add('hidden');
-  document.getElementById('start-screen').classList.remove('hidden');
+  gameMenu.classList.remove('hidden');
+  document.getElementById('menu-resume').focus();
 });
-document.getElementById('guide-btn').addEventListener('click', () => {
+document.getElementById('menu-resume').addEventListener('click', resumeGame);
+document.getElementById('menu-new').addEventListener('click', () => {
+  gameMenu.classList.add('hidden');
+  newGame(G.race, G.worldIndex);
+  lastTs = performance.now();
+  menuBtn.focus();
+});
+document.getElementById('menu-title').addEventListener('click', () => {
+  gameMenu.classList.add('hidden');
+  gameScreen.classList.add('hidden');
+  startScreen.classList.remove('hidden');
+  continueBtn.classList.remove('hidden');
+  continueBtn.focus();
+});
+
+function openGuide() {
+  guideReturnFocus = document.activeElement;
   buildGuide();
-  document.getElementById('guide').classList.remove('hidden');
-});
-document.getElementById('guide-close').addEventListener('click', () => document.getElementById('guide').classList.add('hidden'));
+  guide.classList.remove('hidden');
+  document.getElementById('guide-close').focus();
+}
+function closeGuide() {
+  guide.classList.add('hidden');
+  if (guideReturnFocus) guideReturnFocus.focus();
+}
+function openMonsterGuide() {
+  monsterGuideReturnFocus = document.activeElement;
+  buildMonsterGuide();
+  monsterGuide.classList.remove('hidden');
+  document.getElementById('monster-guide-close').focus();
+}
+function closeMonsterGuide() {
+  monsterGuide.classList.add('hidden');
+  if (monsterGuideReturnFocus) monsterGuideReturnFocus.focus();
+}
+function openCredits() {
+  creditsReturnFocus = document.activeElement;
+  credits.classList.remove('hidden');
+  document.getElementById('credits-close').focus();
+}
+function closeCredits() {
+  credits.classList.add('hidden');
+  if (creditsReturnFocus) creditsReturnFocus.focus();
+}
+document.getElementById('guide-btn').addEventListener('click', openGuide);
+document.getElementById('menu-towers').addEventListener('click', openGuide);
+document.getElementById('guide-close').addEventListener('click', closeGuide);
+document.getElementById('monster-guide-btn').addEventListener('click', openMonsterGuide);
+document.getElementById('menu-monsters').addEventListener('click', openMonsterGuide);
+document.getElementById('monster-guide-close').addEventListener('click', closeMonsterGuide);
+document.getElementById('menu-credits').addEventListener('click', openCredits);
+document.getElementById('credits-close').addEventListener('click', closeCredits);
 
 /* ======================= UI ======================= */
 const towerListEl = document.getElementById('tower-list');
@@ -317,7 +496,7 @@ const soundBtn = document.getElementById('btn-sound');
 
 soundBtn.addEventListener('click', () => {
   const enabled = GAME_AUDIO.toggle();
-  soundBtn.textContent = enabled ? '🔊 Ljud på' : '🔇 Ljud av';
+  soundBtn.textContent = enabled ? '🔊 Sound on' : '🔇 Sound off';
   soundBtn.setAttribute('aria-pressed', String(enabled));
 });
 
@@ -354,6 +533,7 @@ function refreshTowerButtons() {
 }
 
 function updateHud() {
+  document.getElementById('hud-world').textContent = `${G.worldIndex + 1}. ${WORLDS[G.worldIndex].name}`;
   document.getElementById('hud-lives').textContent = G.lives;
   document.getElementById('hud-gold').textContent = Math.floor(G.gold);
   document.getElementById('hud-wave').textContent = G.wave;
@@ -362,8 +542,9 @@ function updateHud() {
 }
 
 function updateWaveButton() {
-  if (G.waveActive) { waveBtn.disabled = true; waveBtn.textContent = `Våg ${G.wave} pågår…`; }
-  else { waveBtn.disabled = G.over || G.wave >= MAX_WAVE; waveBtn.textContent = `Starta våg ${G.wave + 1}`; }
+  if (G.over) { waveBtn.disabled = true; waveBtn.textContent = G.lives > 0 ? 'World complete' : 'Defeated'; }
+  else if (G.waveActive) { waveBtn.disabled = true; waveBtn.textContent = `Wave ${G.wave} in progress…`; }
+  else { waveBtn.disabled = G.wave >= MAX_WAVE; waveBtn.textContent = `Start wave ${G.wave + 1}`; }
 }
 
 const upgradeCost = t => upgradeCostFor(G.race, t.slot, t.level);
@@ -371,22 +552,22 @@ const sellValue = t => Math.round(t.invested * 0.7);
 
 function statRows(s) {
   const rows = [];
-  if (s.kind === 'beam') rows.push(['Skada/sek', `${s.dmg} (ökar)`]);
-  else rows.push(['Skada', (s.shots > 1 ? `${s.dmg} ×${s.shots}` : s.dmg)]);
-  rows.push(['Räckvidd', s.range]);
-  if (s.kind !== 'beam') rows.push(['Skott/sek', (1 / s.rate).toFixed(1)]);
-  if (s.splash) rows.push(['Sprängradie', s.splash]);
-  if (s.pierce) rows.push(['Genomborrar', 'alla på linjen']);
-  if (s.ap >= 0.5) rows.push(['Rustning', 'ignoreras']);
-  if (s.jumps) rows.push(['Hopp', s.jumps]);
-  if (s.poison) rows.push(['Gift', `${s.poison[0]}/s i ${s.poison[1]}s`]);
-  if (s.burn) rows.push(['Brand', `${s.burn[0]}/s i ${s.burn[1]}s`]);
-  if (s.slow) rows.push(['Saktar', `${Math.round((1 - s.slow[0]) * 100)}% i ${s.slow[1]}s`]);
-  if (s.stun) rows.push([s.stunChance ? 'Paralys' : 'Stun', s.stunChance ? `${Math.round(s.stunChance * 100)}% · ${s.stun}s` : `${s.stun}s`]);
-  if (s.shred) rows.push(['Smälter rustning', `${s.shred}s`]);
-  if (s.knock) rows.push(['Knuff', s.knock]);
-  if (s.splinters) rows.push(['Splitter', s.splinters]);
-  if (s.zone) rows.push(['Mark-effekt', `${s.zone.t}s`]);
+  if (s.kind === 'beam') rows.push(['Damage/sec', `${s.dmg} (increases)`]);
+  else rows.push(['Damage', (s.shots > 1 ? `${s.dmg} ×${s.shots}` : s.dmg)]);
+  rows.push(['Range', s.range]);
+  if (s.kind !== 'beam') rows.push(['Shots/sec', (1 / s.rate).toFixed(1)]);
+  if (s.splash) rows.push(['Blast radius', s.splash]);
+  if (s.pierce) rows.push(['Pierces', 'all enemies in line']);
+  if (s.ap >= 0.5) rows.push(['Armor penetration', `${Math.round(s.ap * 100)}%`]);
+  if (s.jumps) rows.push(['Jumps', s.jumps]);
+  if (s.poison) rows.push(['Poison', `${s.poison[0]}/s for ${s.poison[1]}s`]);
+  if (s.burn) rows.push(['Burn', `${s.burn[0]}/s for ${s.burn[1]}s`]);
+  if (s.slow) rows.push(['Slow', `${Math.round((1 - s.slow[0]) * 100)}% for ${s.slow[1]}s`]);
+  if (s.stun) rows.push([s.stunChance ? 'Paralysis' : 'Stun', s.stunChance ? `${Math.round(s.stunChance * 100)}% · ${s.stun}s` : `${s.stun}s`]);
+  if (s.shred) rows.push(['Armor melt', `${s.shred}s`]);
+  if (s.knock) rows.push(['Knockback', s.knock]);
+  if (s.splinters) rows.push(['Shrapnel', s.splinters]);
+  if (s.zone) rows.push(['Ground effect', `${s.zone.t}s`]);
   return rows.map(([a, b]) => `<div class="row"><span>${a}</span><b>${b}</b></div>`).join('');
 }
 
@@ -397,14 +578,14 @@ function updateInfo() {
     const t = G.selected, s = towerStage(G.race, t.slot, t.level), d = race.towers[t.slot];
     const maxed = t.level >= 3;
     infoEl.innerHTML = `
-      <h4>${s.name} <small>(nivå ${t.level})</small></h4>
+      <h4>${s.name} <small>(level ${t.level})</small></h4>
       <p class="muted atk">${d.atk}</p>
       <div class="stats">${statRows(s)}</div>
       ${maxed ? '' : `<div class="evo"><span id="pv-cur"></span><span class="arrow">→</span><span id="pv-next"></span></div>
         <p class="muted atk"><b>${d.names[t.level]}:</b> ${d.up[t.level - 1]}</p>`}
       <div class="btns">
-        <button class="up" id="btn-up">${maxed ? 'Max nivå' : `Uppgradera 🪙${upgradeCost(t)}`}</button>
-        <button class="sell" id="btn-sell">Sälj 🪙${sellValue(t)}</button>
+        <button class="up" id="btn-up">${maxed ? 'Max level' : `Upgrade 🪙${upgradeCost(t)}`}</button>
+        <button class="sell" id="btn-sell">Sell 🪙${sellValue(t)}</button>
       </div>`;
     if (!maxed) {
       document.getElementById('pv-cur').appendChild(towerCanvas(G.race, t.slot, t.level, 48));
@@ -419,9 +600,9 @@ function updateInfo() {
       <h4>${s.name}</h4>
       <p class="muted atk">${d.atk}</p>
       <div class="stats">${statRows(s)}</div>
-      <p class="muted" style="margin-top:8px">Placera där tornets förhandsvisning visar en ledig plats. Esc avbryter.</p>`;
+      <p class="muted" style="margin-top:8px">Place the tower where its preview shows an available spot. Right-click or press Esc to cancel.</p>`;
   } else {
-    infoEl.innerHTML = '<p class="muted">Välj ett torn ovan (eller tangent 1–4) och klicka på kartan för att placera det. Klicka på ett placerat torn för att uppgradera.</p>';
+    infoEl.innerHTML = '<p class="muted">Choose a tower above (or press 1–4), then click the map to place it. Click a placed tower to upgrade it.</p>';
   }
 }
 
@@ -435,6 +616,7 @@ function upgradeSelected() {
   if (!t || t.level >= 3 || G.gold < upgradeCost(t)) return;
   const cost = upgradeCost(t);
   G.gold -= cost; t.invested += cost; t.level++;
+  GAME_AUDIO.upgradeTower();
   t.flash = 1;
   addEffect(t.x, t.y, 'pulse', '#ffd54a', 46);
   burst(t.x, t.y, 18, { color: '#ffd54a', speed: 90, life: 0.7, size: 2.5, add: true });
@@ -446,6 +628,7 @@ function sellSelected() {
   if (!t) return;
   G.gold += sellValue(t);
   G.towers = G.towers.filter(x => x !== t);
+  GAME_AUDIO.sellTower();
   burst(t.x, t.y, 10, { color: '#ffffff', speed: 60, life: 0.5, size: 2, add: true });
   G.selected = null;
   updateHud(); updateInfo();
@@ -459,15 +642,24 @@ function canvasPos(e) {
 
 function cellFree(c, r) {
   if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return false;
-  if (pathSet.has(c + ',' + r) || blockedCells.has(c + ',' + r)) return false;
+  if (G.route.pathSet.has(c + ',' + r)) return false;
+  const [baseCol, baseRow] = G.route.cells[G.route.cells.length - 1];
+  if (c === baseCol && r === baseRow - 1) return false;
   return !G.towers.some(t => t.c === c && t.r === r);
 }
 
 canvas.addEventListener('pointermove', e => { if (G) { const p = canvasPos(e); G.mouse = { x: p.x, y: p.y, inside: true }; } });
 canvas.addEventListener('pointerleave', () => { if (G) G.mouse.inside = false; });
 
+gameScreen.addEventListener('contextmenu', e => {
+  if (!G || G.over || G.placing === null || !gameMenu.classList.contains('hidden')) return;
+  e.preventDefault();
+  G.placing = null;
+  updateInfo(); refreshTowerButtons();
+});
+
 canvas.addEventListener('pointerdown', e => {
-  if (!G || G.over) return;
+  if (!G || G.over || e.button !== 0) return;
   const p = canvasPos(e);
   G.mouse = { x: p.x, y: p.y, inside: true };
   const c = Math.floor(p.x / CELL), r = Math.floor(p.y / CELL);
@@ -480,12 +672,13 @@ canvas.addEventListener('pointerdown', e => {
       const x = c * CELL + CELL / 2, y = r * CELL + CELL / 2;
       G.towers.push({ c, r, x, y, slot: G.placing, level: 1, cooldown: 0, angle: -Math.PI / 4, invested: cost,
         recoil: 0, flash: 0, alt: 0, active: false, beams: [], target: null, beamT: 0 });
+      GAME_AUDIO.placeTower();
       addEffect(x, y, 'pulse', '#ffffff', 34);
       burst(x, y, 12, { color: '#ffffff', speed: 70, life: 0.5, size: 2, add: true });
       if (G.gold < cost && !e.shiftKey) G.placing = null;
       updateHud(); updateInfo();
     } else if (G.gold < cost) {
-      addEffect(p.x, p.y, 'text', '#ff5252', 0, 'För lite guld');
+      addEffect(p.x, p.y, 'text', '#ff5252', 0, 'Not enough gold');
     }
     return;
   }
@@ -495,7 +688,32 @@ canvas.addEventListener('pointerdown', e => {
 });
 
 window.addEventListener('keydown', e => {
+  const dialog = !credits.classList.contains('hidden') ? credits
+    : !monsterGuide.classList.contains('hidden') ? monsterGuide
+    : !guide.classList.contains('hidden') ? guide
+    : !gameMenu.classList.contains('hidden') ? gameMenu : null;
+  if (!dialog) return;
+  if (e.key === 'Tab') {
+    const buttons = Array.from(dialog.querySelectorAll('button:not(:disabled), a[href]'));
+    const index = buttons.indexOf(document.activeElement);
+    if (index < 0 || (e.shiftKey && index === 0) || (!e.shiftKey && index === buttons.length - 1)) {
+      buttons[e.shiftKey ? buttons.length - 1 : 0].focus();
+      e.preventDefault();
+    }
+    return;
+  }
+  if (e.key !== 'Escape' || document.fullscreenElement) return;
+  if (dialog === credits) closeCredits();
+  else if (dialog === monsterGuide) closeMonsterGuide();
+  else if (dialog === guide) closeGuide();
+  else resumeGame();
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
+window.addEventListener('keydown', e => {
   if (e.key === 'Escape' && e.defaultPrevented) return;
+  if (!credits.classList.contains('hidden') || !monsterGuide.classList.contains('hidden') || !guide.classList.contains('hidden') || !gameMenu.classList.contains('hidden')) return;
   if (e.target instanceof Element && e.target.matches('[data-fullscreen-toggle]') && (e.key === ' ' || e.key === 'Enter')) return;
   if (!G || document.getElementById('game-screen').classList.contains('hidden')) return;
   if (e.key >= '1' && e.key <= '4') selectPlacement(+e.key - 1);
@@ -509,7 +727,9 @@ window.addEventListener('keydown', e => {
 function togglePause() {
   if (!G || G.over) return;
   G.paused = !G.paused;
-  document.getElementById('btn-pause').textContent = G.paused ? '▶ Fortsätt' : '⏸ Paus';
+  if (G.paused) GAME_AUDIO.pause();
+  else GAME_AUDIO.start(G.worldIndex, G.waveActive, false);
+  document.getElementById('btn-pause').textContent = G.paused ? '▶ Resume' : '⏸ Pause';
 }
 document.getElementById('btn-pause').addEventListener('click', togglePause);
 document.getElementById('btn-speed').addEventListener('click', () => {
@@ -523,7 +743,7 @@ function startWave() {
   G.wave++;
   const w = buildWave(G.wave);
   G.queue = w.list; G.hpScale = w.hpScale; G.spawnTimer = 0; G.waveActive = true;
-  if (G.portal.state === 'closed') {
+  if (G.portal.state !== 'open') {
     G.portal.state = 'open';
     G.portal.elapsed = 0;
     GAME_AUDIO.portalOpening();
@@ -535,13 +755,17 @@ function startWave() {
 waveBtn.addEventListener('click', startWave);
 
 const overlay = document.getElementById('overlay');
-function showOverlay(title, text) {
+function showOverlay(title, text, canAdvance = false) {
   document.getElementById('overlay-title').textContent = title;
   document.getElementById('overlay-text').textContent = text;
+  document.getElementById('overlay-next').classList.toggle('hidden', !canAdvance);
   overlay.classList.remove('hidden');
 }
 function closeOverlay() { overlay.classList.add('hidden'); }
-document.getElementById('overlay-btn').addEventListener('click', () => newGame(G.race));
+document.getElementById('overlay-btn').addEventListener('click', () => newGame(G.race, G.worldIndex));
+document.getElementById('overlay-next').addEventListener('click', () => {
+  if (G.over && G.wave >= MAX_WAVE && G.lives > 0 && G.worldIndex < WORLDS.length - 1) newGame(G.race, G.worldIndex + 1);
+});
 
 /* ======================= Effekter & partiklar ======================= */
 function addEffect(x, y, kind, color, size, text, extra) {
@@ -562,6 +786,7 @@ function burst(x, y, n, o) {
 
 /* ======================= Strid ======================= */
 function predictPos(e, time) {
+  const WAYPOINTS = G.route.waypoints;
   let x = e.x, y = e.y, seg = e.seg;
   let dist = e.speed * (e.slow ? e.slow.f : 1) * time;
   while (dist > 0 && seg < WAYPOINTS.length - 1) {
@@ -573,6 +798,7 @@ function predictPos(e, time) {
 }
 
 function pushBack(e, px) {
+  const WAYPOINTS = G.route.waypoints;
   while (px > 0) {
     const prev = WAYPOINTS[e.seg], d = Math.hypot(e.x - prev.x, e.y - prev.y);
     if (d >= px) { e.x += (prev.x - e.x) / d * px; e.y += (prev.y - e.y) / d * px; return; }
@@ -632,7 +858,7 @@ function fireProj(t, s, cands) {
 }
 
 function firePulse(t, s) {
-  addEffect(t.x, t.y, 'pulse', STYLE_COLOR[s.style] || '#fff', s.range, null, { life: 0.6, thick: true });
+  addEffect(t.x, t.y, 'pulse', STYLE_COLOR[s.style] || '#fff', s.range, null, { life: 0.6, thick: true, style: s.style });
   for (const e of G.enemies) {
     if (!e.dead && Math.hypot(e.x - t.x, e.y - t.y) <= s.range) { applyHit(e, s, 1); burst(e.x, e.y, 3, { color: STYLE_COLOR[s.style], speed: 40, life: .3, size: 2, add: true }); }
   }
@@ -694,7 +920,7 @@ function impact(p, x, y, primary) {
     if (p.style === 'boulder') burst(x, y, 8, { color: '#8a6a40', speed: 80, life: .5, size: 2.4, drag: 3 });
   } else if (primary && !primary.dead) {
     applyHit(primary, s, 1);
-    addEffect(x, y, 'hit', col, 14);
+    addEffect(x, y, 'hit', col, 14, null, { style: p.style });
     burst(x, y, 5, { color: col, speed: 70, life: .3, size: 1.8, add: true });
   }
   if (s.zone) G.zones.push(Object.assign({ x, y, age: 0, life: s.zone.t }, s.zone));
@@ -702,8 +928,8 @@ function impact(p, x, y, primary) {
     for (let i = 0; i < s.splinters; i++) {
       const a = Math.random() * TAU;
       G.projectiles.push({
-        s: { dmg: Math.max(2, Math.round(s.dmg * 0.4)), ap: s.ap || 0 }, style: 'shard', mode: 'free',
-        x, y, ang: a, dist: 0, max: 75, speed: 320, age: 0, trail: [], hit: new Set(primary ? [primary] : []), dead: false,
+        s: { dmg: Math.max(2, Math.round(s.dmg * 0.4)), ap: s.ap || 0, speed: 320 }, style: 'shard', mode: 'free',
+        x, y, ang: a, dist: 0, max: 75, age: 0, trail: [], hit: new Set(primary ? [primary] : []), dead: false,
       });
     }
   }
@@ -712,11 +938,13 @@ function impact(p, x, y, primary) {
 /* ======================= Uppdatering ======================= */
 function spawnEnemy(kind) {
   const d = ENEMY_TYPES[kind], hp = Math.round(d.hp * G.hpScale);
+  const WAYPOINTS = G.route.waypoints;
   G.enemies.push({
     kind, hp, maxHp: hp, speed: d.speed, x: WAYPOINTS[0].x, y: WAYPOINTS[0].y, seg: 0,
-    dead: false, progress: 0, angle: 0, animOffset: Math.random() * 12,
+    dead: false, progress: 0, angle: 0, animTime: Math.random() * 4,
     stunT: 0, shredT: 0, slow: null, poison: null, burn: null, flash: 0, zoneSlow: 1,
   });
+  if (kind === 'boss') GAME_AUDIO.bossIncoming();
 }
 
 function closePortal() {
@@ -727,6 +955,7 @@ function closePortal() {
 }
 
 function updateEnemies(dt) {
+  const WAYPOINTS = G.route.waypoints;
   for (const e of G.enemies) {
     e.flash = Math.max(0, e.flash - dt);
     e.shredT = Math.max(0, e.shredT - dt);
@@ -741,6 +970,7 @@ function updateEnemies(dt) {
       }
     }
     const spd = e.stunT > 0 ? 0 : e.speed * (e.slow ? e.slow.f : 1);
+    e.animTime += dt * spd / e.speed * 7;
     let move = spd * dt;
     while (move > 0 && e.seg < WAYPOINTS.length - 1) {
       const tgt = WAYPOINTS[e.seg + 1], dx = tgt.x - e.x, dy = tgt.y - e.y, dist = Math.hypot(dx, dy);
@@ -751,12 +981,14 @@ function updateEnemies(dt) {
     if (e.seg >= WAYPOINTS.length - 1) {
       e.dead = true;
       const leak = ENEMY_TYPES[e.kind].leak;
-      G.lives -= leak;
+      G.lives = Math.max(0, G.lives - leak);
+      G.base.hitElapsed = 0;
       addEffect(e.x, e.y, 'text', '#ff5252', 0, '-' + leak + ' ❤');
       if (G.lives <= 0 && !G.over) {
-        G.lives = 0; G.over = true;
+        G.over = true;
         GAME_AUDIO.setWave(false);
-        showOverlay('Nederlag', `Du nådde våg ${G.wave} av ${MAX_WAVE}.`);
+        GAME_AUDIO.defeat();
+        updateWaveButton();
       }
     } else {
       const nx = WAYPOINTS[e.seg + 1];
@@ -771,20 +1003,32 @@ function updateTowers(dt) {
     t.recoil = Math.max(0, t.recoil - dt * 4);
     t.flash = Math.max(0, t.flash - dt * 6);
     t.cooldown -= dt;
+    const wasActive = t.active;
     t.active = false;
+    t.charging = false;
     t.beams = [];
     // eldljus-partiklar för eld/lava-torn
     if ((G.race === 'orcs' && t.slot === 2) || (G.race === 'dwarves' && t.slot === 3 && t.level >= 2)) {
       if (Math.random() < dt * (2 + t.level * 2)) burst(t.x + (Math.random() - .5) * 14, t.y + (Math.random() - .5) * 14, 1, { color: '#ff9a3c', speed: 12, life: 1, size: 1.8, add: true, rise: -35 });
     }
     const cands = G.enemies.filter(e => !e.dead && Math.hypot(e.x - t.x, e.y - t.y) <= s.range).sort((a, b) => b.progress - a.progress);
-    if (!cands.length) { t.target = null; t.beamT = 0; continue; }
+    if (!cands.length) {
+      if (s.kind === 'beam' && wasActive) t.recoil = 1;
+      t.target = null; t.beamT = 0; continue;
+    }
     const first = cands[0];
     if (s.kind !== 'pulse') t.angle = Math.atan2(first.y - t.y, first.x - t.x);
-    if (s.kind === 'beam') { updateBeam(t, s, first, dt); continue; }
-    if (t.cooldown > 0) continue;
+    if (s.kind === 'beam') {
+      if (!wasActive) GAME_AUDIO.towerShot(G.race, t.slot, t.level);
+      updateBeam(t, s, first, dt); continue;
+    }
+    if (t.cooldown > 0) {
+      t.charging = t.cooldown <= Math.min(.3, s.rate * .3);
+      continue;
+    }
     t.cooldown = s.rate;
     t.recoil = 1; t.flash = 1; t.alt = 1 - t.alt;
+    GAME_AUDIO.towerShot(G.race, t.slot, t.level);
     if (s.kind === 'proj') fireProj(t, s, cands);
     else if (s.kind === 'pulse') firePulse(t, s);
     else if (s.kind === 'chain') fireChain(t, s, first);
@@ -809,7 +1053,7 @@ function updateProjectiles(dt) {
         if (e.dead || p.hit.has(e)) continue;
         if (Math.hypot(e.x - p.x, e.y - p.y) <= ENEMY_TYPES[e.kind].r + 4) {
           p.hit.add(e);
-          if (s.pierce) { applyHit(e, s, 1); addEffect(e.x, e.y, 'hit', '#fff2b0', 12); burst(e.x, e.y, 4, { color: '#fff2b0', speed: 70, life: .25, size: 1.8, add: true }); }
+          if (s.pierce) { applyHit(e, s, 1); addEffect(e.x, e.y, 'hit', '#fff2b0', 12, null, { style: p.style }); burst(e.x, e.y, 4, { color: '#fff2b0', speed: 70, life: .25, size: 1.8, add: true }); }
           else { p.dead = true; impact(p, p.x, p.y, e); break; }
         }
       }
@@ -828,18 +1072,28 @@ function updateProjectiles(dt) {
   G.projectiles = G.projectiles.filter(p => !p.dead);
 }
 
+function updateBaseAnimation(dt) {
+  if (G.base.hitElapsed === null) return;
+  G.base.hitElapsed += dt;
+  if (G.base.hitElapsed >= 5 * BASE_HIT_FRAME_TIME) {
+    G.base.hitElapsed = null;
+    if (G.over && G.lives <= 0) showOverlay('Defeat', `You reached wave ${G.wave} of ${MAX_WAVE}.`);
+  }
+}
+
 function update(dt) {
   G.time += dt;
-  if (G.portal.state === 'closing') {
+  updateBaseAnimation(dt);
+  if (G.portal.state !== 'closed') {
     G.portal.elapsed += dt;
-    if (G.portal.elapsed >= 0.8) G.portal.state = 'closed';
+    if (G.portal.state === 'closing' && G.portal.elapsed >= PORTAL_CLOSE_TIME) G.portal.state = 'closed';
   }
   if (G.waveActive && G.queue.length) {
     G.spawnTimer -= dt;
     if (G.spawnTimer <= 0) {
       spawnEnemy(G.queue.shift());
       if (!G.queue.length) closePortal();
-      G.spawnTimer = Math.max(0.35, 0.9 - G.wave * 0.04);
+      else G.spawnTimer = G.queue[0] === 'runner' ? 0.6 : 1;
     }
   }
   updateEnemies(dt);
@@ -874,8 +1128,16 @@ function update(dt) {
     GAME_AUDIO.setWave(false);
     const bonus = 20 + G.wave * 5;
     G.gold += bonus;
-    addEffect(canvas.width / 2, 40, 'text', '#ffd54a', 0, `Våg ${G.wave} klar! +${bonus}`);
-    if (G.wave >= MAX_WAVE) { G.over = true; showOverlay('Seger!', 'Riket är räddat – alla vågor besegrade.'); }
+    addEffect(canvas.width / 2, 40, 'text', '#ffd54a', 0, `Wave ${G.wave} complete! +${bonus}`);
+    if (G.wave >= MAX_WAVE) {
+      G.over = true;
+      GAME_AUDIO.victory();
+      const canAdvance = G.worldIndex < WORLDS.length - 1;
+      const text = canAdvance
+        ? `${WORLDS[G.worldIndex].name} is saved! Continue to ${WORLDS[G.worldIndex + 1].name} with a fresh defense.`
+        : 'The final realm is saved – campaign complete!';
+      showOverlay('Victory!', text, canAdvance);
+    } else GAME_AUDIO.waveCleared();
     updateWaveButton();
   }
   updateHud();
@@ -883,59 +1145,61 @@ function update(dt) {
 
 /* ======================= Rendering ======================= */
 function drawMap() {
-  ctx.fillStyle = '#211a2b';
+  const world = WORLDS[G.worldIndex];
+  ctx.fillStyle = '#799b43';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  if (GROUND_TILE.complete && GROUND_TILE.naturalWidth) {
-    const ground = ctx.createPattern(GROUND_TILE, 'repeat');
-    if (ground) {
-      ctx.fillStyle = ground;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
+  if (world.background.complete && world.background.naturalWidth) {
+    const sourceWidth = COLS * WORLD_TILE_SIZE, sourceHeight = ROWS * WORLD_TILE_SIZE;
+    const sourceX = Math.floor((world.background.naturalWidth - sourceWidth) / (2 * WORLD_TILE_SIZE)) * WORLD_TILE_SIZE;
+    const sourceY = Math.floor((world.background.naturalHeight - sourceHeight) / (2 * WORLD_TILE_SIZE)) * WORLD_TILE_SIZE;
+    ctx.drawImage(world.background, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height);
   }
 
-  for (const item of SCENERY) {
-    if (item.image.complete && item.image.naturalWidth) {
-      ctx.drawImage(item.image, item.x, item.y, item.w, item.h);
-    }
-  }
-
-  for (const cell of pathSet) {
+  for (const cell of G.route.pathSet) {
     const [c, r] = cell.split(',').map(Number);
     const x = c * CELL, y = r * CELL;
-    ctx.fillStyle = 'rgba(19,15,12,.42)';
-    ctx.fillRect(x, y, CELL, CELL);
-    if (PATH_TILE.complete && PATH_TILE.naturalWidth) ctx.drawImage(PATH_TILE, x, y, CELL, CELL);
+    if (world.road.complete && world.road.naturalWidth) ctx.drawImage(world.road, x, y, CELL, CELL);
     else {
       ctx.fillStyle = '#49382b';
       ctx.fillRect(x, y, CELL, CELL);
     }
   }
 
-  const end = WAYPOINTS[WAYPOINTS.length - 1];
-  ctx.fillStyle = 'rgba(18,24,19,.45)';
-  ctx.beginPath(); ctx.ellipse(end.x + 2, end.y + 21, 22, 11, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#463c2d'; ctx.fillRect(end.x - 11, end.y - 27, 24, 56);
-  ctx.fillStyle = '#867457'; ctx.fillRect(end.x - 8, end.y - 29, 19, 53);
-  ctx.fillStyle = '#b09a6d'; ctx.fillRect(end.x - 8, end.y - 29, 4, 51);
-  ctx.fillStyle = '#493b2c'; ctx.fillRect(end.x - 1, end.y - 15, 13, 30);
   const g = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2, canvas.height * 0.45, canvas.width / 2, canvas.height / 2, canvas.width * 0.65);
   g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(9,17,13,.4)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 
+function drawBase() {
+  const world = WORLDS[G.worldIndex], image = world.base;
+  if (!image.complete || !image.naturalWidth) return;
+  const frame = G.base.hitElapsed === null
+    ? (Math.floor(G.time * 2) % 2 ? 5 : 0)
+    : 1 + Math.floor(G.base.hitElapsed / BASE_HIT_FRAME_TIME);
+  const scale = Math.min(CELL / BASE_FRAME_WIDTH, 2 * CELL / image.naturalHeight);
+  const width = BASE_FRAME_WIDTH * scale, height = image.naturalHeight * scale;
+  const point = G.route.waypoints[G.route.waypoints.length - 1];
+  ctx.drawImage(image, world.baseFrames[frame], 0, BASE_FRAME_WIDTH, image.naturalHeight,
+    point.x - width / 2, point.y + CELL / 2 - height, width, height);
+}
+
 function drawPortal() {
   if (!G || G.portal.state === 'closed') return;
-  const image = G.portal.state === 'closing' ? PORTAL_CLOSING : PORTAL_ACTIVE;
+  const world = WORLDS[G.worldIndex], image = world.portal;
   if (!image.complete || !image.naturalWidth) return;
-  const frameCount = Math.floor(image.naturalWidth / image.naturalHeight);
-  const frame = G.portal.state === 'closing'
-    ? Math.min(frameCount - 1, Math.floor(G.portal.elapsed / 0.1))
-    : Math.floor(G.time * 8) % frameCount;
-  const size = 56;
-  const x = Math.max(0, WAYPOINTS[0].x - size / 2);
-  const y = WAYPOINTS[0].y - size / 2;
-  ctx.drawImage(image, frame * image.naturalHeight, 0, image.naturalHeight, image.naturalHeight, x, y, size, size);
+  const scale = G.portal.state === 'closing'
+    ? Math.max(0, 1 - G.portal.elapsed / PORTAL_CLOSE_TIME)
+    : Math.min(1, G.portal.elapsed / PORTAL_OPEN_TIME);
+  const frame = Math.floor(G.time * 6) % world.portalFrames.length;
+  const point = G.route.waypoints[0];
+  const height = CELL * PORTAL_FRAME_HEIGHT / PORTAL_FRAME_WIDTH;
+  ctx.save();
+  ctx.translate(point.x, point.y + CELL / 2);
+  ctx.scale(scale, scale);
+  ctx.drawImage(image, world.portalFrames[frame], 0, PORTAL_FRAME_WIDTH, PORTAL_FRAME_HEIGHT,
+    -CELL / 2, -height, CELL, height);
+  ctx.restore();
 }
 
 function drawZone(z) {
@@ -958,46 +1222,25 @@ function drawEnemy(e) {
   if (e.slow) glow(ctx, e.x, e.y, d.r * 1.8, '#6fd8ff', .45);
   if (e.poison) glow(ctx, e.x, e.y, d.r * 1.7, '#7cff6a', .35);
   if (e.burn) glow(ctx, e.x, e.y, d.r * 2, '#ff7a1a', .5);
-  const image = ENEMY_SPRITES[e.kind];
-  const spriteSize = d.boss ? 165 : d.r * 9;
-  const spriteReady = image && image.complete && image.naturalWidth > 0;
-  const frameSize = spriteReady ? image.naturalHeight : 150;
-  const spriteFrames = spriteReady ? Math.max(1, Math.floor(image.naturalWidth / frameSize)) : 1;
-  const frame = spriteReady ? Math.floor((G.time * 8 + e.animOffset) % spriteFrames) : 0;
+  if (e.shredT > 0) glow(ctx, e.x, e.y, d.r * 1.8, '#ff4040', .4);
   ctx.save();
   ctx.translate(e.x, e.y);
   ctx.fillStyle = 'rgba(0,0,0,.25)';
-  ctx.beginPath(); ctx.ellipse(2, d.r * .5, spriteSize * .38, spriteSize * .12, 0, 0, TAU); ctx.fill();
-  if (spriteReady) {
-    if (Math.cos(e.angle) < 0) ctx.scale(-1, 1);
-    ctx.drawImage(image, frame * frameSize, 0, frameSize, frameSize, -spriteSize / 2, -spriteSize * .67, spriteSize, spriteSize);
-    if (e.flash > 0) {
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, e.flash * 5)})`;
-      ctx.fillRect(-spriteSize / 2, -spriteSize * .67, spriteSize, spriteSize);
-    }
-  } else {
+  ctx.beginPath(); ctx.ellipse(2, d.r * .7, d.r * 1.1, d.r * .4, 0, 0, TAU); ctx.fill();
+  const flightOffset = d.flying ? -3 + Math.sin(e.animTime * Math.PI / 2) * 1.5 : 0;
+  if (!drawMonsterSprite(ctx, d, WORLDS[G.worldIndex], e.kind, 0, flightOffset, d.spriteWidth, e.angle, e.animTime, e.flash > 0)) {
     ctx.rotate(e.angle);
-    ctx.fillStyle = e.slow ? '#8fd0ff' : d.color;
-    ctx.strokeStyle = e.shredT > 0 ? '#ff4040' : 'rgba(0,0,0,.65)'; ctx.lineWidth = e.shredT > 0 ? 3 : 2;
+    ctx.fillStyle = e.flash > 0 ? '#fff' : d.color;
+    ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(0, 0, d.r, 0, TAU); ctx.fill(); ctx.stroke();
-    if (d.armor > 0 && e.shredT <= 0) { ctx.strokeStyle = 'rgba(210,215,225,.8)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, d.r * .72, -1, 1); ctx.stroke(); }
-    ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.arc(d.r * .45, -d.r * .38, d.r * .22, 0, TAU); ctx.arc(d.r * .45, d.r * .38, d.r * .22, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#111';
-    ctx.beginPath(); ctx.arc(d.r * .52, -d.r * .38, d.r * .1, 0, TAU); ctx.arc(d.r * .52, d.r * .38, d.r * .1, 0, TAU); ctx.fill();
-    if (d.boss) {
-      ctx.fillStyle = '#ffd54a';
-      ctx.beginPath(); ctx.moveTo(-d.r * .6, -d.r * .9); ctx.lineTo(-d.r * .2, -d.r * 1.4); ctx.lineTo(0, -d.r * .9); ctx.fill();
-    }
   }
   ctx.restore();
+  const w = d.r * 2;
+  const barY = e.y - d.spriteWidth * 252 / 336 / 2 - (d.flying ? 5 : 0) - 7;
   if (e.stunT > 0) {
     ctx.fillStyle = '#ffe066';
-    for (let i = 0; i < 3; i++) { const a = G.time * 5 + i * TAU / 3; ctx.beginPath(); ctx.arc(e.x + Math.cos(a) * d.r * .8, e.y - d.r - 3 + Math.sin(a) * 3, 2.2, 0, TAU); ctx.fill(); }
+    for (let i = 0; i < 3; i++) { const a = G.time * 5 + i * TAU / 3; ctx.beginPath(); ctx.arc(e.x + Math.cos(a) * d.r * .8, barY - 5 + Math.sin(a) * 3, 2.2, 0, TAU); ctx.fill(); }
   }
-  const w = d.r * 2;
-  const barY = e.y - spriteSize * .31 - 7;
   ctx.fillStyle = 'rgba(12,17,14,.82)'; ctx.fillRect(e.x - w / 2 - 1, barY - 1, w + 2, 6);
   const f = Math.max(0, e.hp / e.maxHp);
   ctx.fillStyle = f > 0.5 ? '#8bd37a' : f > 0.25 ? '#efbf65' : '#e97865';
@@ -1013,8 +1256,9 @@ function drawRange(x, y, range, ok) {
 
 function drawProjectile(p) {
   const col = STYLE_COLOR[p.style];
-  // svans
-  if (p.trail.length > 1 && !['cannon', 'boulder', 'seed', 'steam', 'lava'].includes(p.style) || (p.mode === 'lob' && p.trail.length > 1)) {
+  const row = PROJECTILE_ROWS[p.style];
+  const hasSprite = row !== undefined && PROJECTILE_ART.complete && PROJECTILE_ART.naturalWidth;
+  if (!hasSprite && p.trail.length > 1 && (!['cannon', 'boulder', 'seed', 'steam', 'lava'].includes(p.style) || p.mode === 'lob')) {
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     const tc = col || '#fff2b0';
     for (let i = 1; i < p.trail.length; i++) {
@@ -1032,6 +1276,14 @@ function drawProjectile(p) {
     y -= h;
   }
   ctx.save(); ctx.translate(x, y);
+  if (hasSprite) {
+    const angle = p.mode === 'lob' ? Math.atan2(p.ty - p.sy, p.tx - p.sx) : p.ang;
+    const tilt = ['arrow', 'bolt', 'poison', 'spear', 'dbolt'].includes(p.style) ? .3 : 0;
+    ctx.rotate((angle || 0) + tilt);
+    ctx.drawImage(PROJECTILE_ART, 200, row * 72, 135, 72, -16, -8.5, 32, 17);
+    ctx.restore();
+    return;
+  }
   switch (p.style) {
     case 'arrow': case 'poison': ctx.rotate(p.ang); ctx.strokeStyle = p.style === 'poison' ? '#8cf07a' : '#f2ead0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(7, 0); ctx.stroke();
       ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(5, -3); ctx.lineTo(5, 3); ctx.fill();
@@ -1064,6 +1316,14 @@ function drawBeam(b, t) {
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke();
   ctx.restore();
+  if (PROJECTILE_ART.complete && PROJECTILE_ART.naturalWidth) {
+    ctx.save();
+    ctx.translate(b.x1, b.y1);
+    ctx.rotate(Math.atan2(b.y2 - b.y1, b.x2 - b.x1));
+    ctx.drawImage(PROJECTILE_ART, 360, PROJECTILE_ROWS.sun * 72, 140, 72,
+      0, -9 * b.w, Math.hypot(b.x2 - b.x1, b.y2 - b.y1), 18 * b.w);
+    ctx.restore();
+  }
   glow(ctx, b.x2, b.y2, 16 * b.w, '#ffd54a', .8);
 }
 
@@ -1075,6 +1335,11 @@ function drawEffect(f) {
     ctx.fillStyle = f.color; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3;
     ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.strokeText(f.text, f.x, f.y - k * 26); ctx.fillText(f.text, f.x, f.y - k * 26);
+  } else if ((f.kind === 'boom' || f.kind === 'hit') && PROJECTILE_ROWS[f.style] !== undefined &&
+             PROJECTILE_ART.complete && PROJECTILE_ART.naturalWidth) {
+    const size = f.kind === 'boom' ? Math.min(64, f.size * 1.1) : 25;
+    ctx.drawImage(PROJECTILE_ART, 550, PROJECTILE_ROWS[f.style] * 72, 120, 72,
+      f.x - size / 2, f.y - size / 2, size, size);
   } else if (f.kind === 'boom') {
     const col = f.color;
     ctx.globalCompositeOperation = 'lighter';
@@ -1088,6 +1353,11 @@ function drawEffect(f) {
     ctx.strokeStyle = f.color; ctx.lineWidth = f.thick ? 6 : 3;
     ctx.beginPath(); ctx.arc(f.x, f.y, rad, 0, TAU); ctx.stroke();
     if (f.thick) { ctx.globalAlpha *= .25; ctx.fillStyle = f.color; ctx.beginPath(); ctx.arc(f.x, f.y, rad, 0, TAU); ctx.fill(); }
+    if (PROJECTILE_ROWS[f.style] !== undefined && PROJECTILE_ART.complete && PROJECTILE_ART.naturalWidth) {
+      const size = Math.min(60, f.size * .6);
+      ctx.drawImage(PROJECTILE_ART, 550, PROJECTILE_ROWS[f.style] * 72, 120, 72,
+        f.x - size / 2, f.y - size / 2, size, size);
+    }
   } else if (f.kind === 'bolt') {
     ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
     const seed = Math.floor(f.age * 40);
@@ -1095,10 +1365,43 @@ function drawEffect(f) {
       ctx.strokeStyle = col; ctx.lineWidth = w;
       for (let i = 1; i < f.pts.length; i++) { zigzag(ctx, f.pts[i - 1].x, f.pts[i - 1].y, f.pts[i].x, f.pts[i].y, seed * 3 + i * 11, 6, 6); ctx.stroke(); }
     }
+    if (PROJECTILE_ART.complete && PROJECTILE_ART.naturalWidth) {
+      for (let i = 1; i < f.pts.length; i++) {
+        const from = f.pts[i - 1], to = f.pts[i];
+        ctx.save();
+        ctx.translate(from.x, from.y);
+        ctx.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+        ctx.drawImage(PROJECTILE_ART, 360, PROJECTILE_ROWS.lightning * 72, 140, 72,
+          0, -9, Math.hypot(to.x - from.x, to.y - from.y), 18);
+        ctx.restore();
+      }
+    }
   } else {
     ctx.strokeStyle = f.color; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(f.x, f.y, (f.size || 12) * (0.3 + 0.7 * k), 0, TAU); ctx.stroke();
   }
+  ctx.restore();
+}
+
+function drawBoardTower(x, y, race, slot, level, angle, time, fx) {
+  const bounds = TOWER_SPRITE_BOUNDS[race] && TOWER_SPRITE_BOUNDS[race][slot * 3 + level - 1];
+  if (!bounds) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x - CELL / 2, y - CELL / 2, CELL, CELL); ctx.clip();
+    drawTower(ctx, x, y, CELL * .8, race, slot, level, angle, time, fx);
+    ctx.restore();
+    return;
+  }
+  const width = bounds.right - bounds.left + 1;
+  const height = bounds.bottom - bounds.top + 1;
+  const scale = CELL / Math.max(width, height);
+  const imageSize = 128 * scale;
+  const imageX = x - (bounds.left + width / 2) * scale;
+  const imageY = y + CELL / 2 - (bounds.bottom + 1) * scale;
+  ctx.save();
+  // Keep interpolated edge pixels inside the placement cell.
+  ctx.beginPath(); ctx.rect(x - CELL / 2, y - CELL / 2, CELL, CELL); ctx.clip();
+  drawTower(ctx, imageX + imageSize / 2, imageY + imageSize / 2, imageSize / 1.12, race, slot, level, angle, time, fx);
   ctx.restore();
 }
 
@@ -1110,7 +1413,7 @@ function render() {
   G.zones.forEach(drawZone);
   if (G.selected) drawRange(G.selected.x, G.selected.y, towerStage(G.race, G.selected.slot, G.selected.level).range, true);
 
-  for (const t of G.towers) drawTower(ctx, t.x, t.y, CELL * 1.05, G.race, t.slot, t.level, t.angle, G.time + t.c, t);
+  for (const t of G.towers) drawBoardTower(t.x, t.y, G.race, t.slot, t.level, t.angle, G.time + t.c, t);
   if (G.selected) {
     ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 3;
     ctx.strokeRect(G.selected.c * CELL + 1, G.selected.r * CELL + 1, CELL - 2, CELL - 2);
@@ -1118,6 +1421,7 @@ function render() {
   for (const t of G.towers) t.beams.forEach(b => drawBeam(b, t));
 
   G.enemies.forEach(drawEnemy);
+  drawBase();
   G.projectiles.forEach(drawProjectile);
   G.effects.forEach(drawEffect);
 
@@ -1138,14 +1442,14 @@ function render() {
     const x = c * CELL + CELL / 2, y = r * CELL + CELL / 2;
     drawRange(x, y, s.range, ok);
     ctx.globalAlpha = 0.85;
-    drawTower(ctx, x, y, CELL * 1.05, G.race, G.placing, 1, -Math.PI / 4, G.time, null);
+    drawBoardTower(x, y, G.race, G.placing, 1, -Math.PI / 4, G.time, null);
     ctx.globalAlpha = 1;
   }
 
   if (G.paused) {
     ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#fff'; ctx.font = 'bold 48px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('PAUS', canvas.width / 2, canvas.height / 2);
+    ctx.fillText('PAUSED', canvas.width / 2, canvas.height / 2);
   }
 }
 
@@ -1155,7 +1459,10 @@ function frame(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000);
   lastTs = ts;
   if (G && !document.getElementById('game-screen').classList.contains('hidden')) {
-    if (!G.paused && !G.over) for (let i = 0; i < G.speed; i++) update(dt);
+    if (gameMenu.classList.contains('hidden') && !G.paused) {
+      if (G.over) updateBaseAnimation(dt * G.speed);
+      else for (let i = 0; i < G.speed && !G.over; i++) update(dt);
+    }
     render();
   }
   tickLive(ts / 1000);

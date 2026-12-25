@@ -1,10 +1,59 @@
 'use strict';
-/* Ritning av alla torn (ovanifrån). Allt ritas i canvas med kod: ram per folk + överdel per torn,
-   med rörliga delar, ljus och nivåutveckling (1-3). */
+/* Tornens sprites och gemensamma canvasfunktioner. */
 
 const TAU = Math.PI * 2;
 const rnd = s => { const x = Math.sin(s * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const lerp = (a, b, k) => a + (b - a) * k;
+
+// Bounds cover all four phases in each atlas row and must follow the tower artwork.
+const TOWER_SPRITE_BOUNDS = Object.fromEntries(Object.entries({
+  humans: [
+    [34, 40, 94, 123], [31, 31, 115, 123], [25, 15, 107, 123],
+    [28, 63, 111, 123], [25, 25, 127, 123], [25, 14, 127, 123],
+    [30, 48, 109, 127], [21, 28, 111, 127], [15, 18, 113, 122],
+    [34, 21, 93, 127], [34, 25, 93, 127], [13, 5, 114, 123],
+  ],
+  elves: [
+    [28, 40, 109, 122], [9, 28, 119, 123], [6, 18, 118, 122],
+    [26, 24, 84, 127], [24, 25, 86, 127], [20, 20, 91, 122],
+    [18, 30, 93, 127], [12, 19, 100, 126], [10, 16, 102, 122],
+    [13, 38, 99, 122], [4, 27, 107, 123], [3, 17, 110, 123],
+  ],
+  orcs: [
+    [25, 25, 108, 127], [12, 26, 112, 127], [13, 20, 112, 122],
+    [13, 34, 108, 127], [13, 15, 109, 125], [2, 11, 123, 123],
+    [33, 33, 91, 122], [37, 29, 101, 127], [13, 12, 112, 122],
+    [8, 42, 115, 123], [7, 23, 116, 123], [0, 17, 127, 123],
+  ],
+  dwarves: [
+    [30, 37, 103, 122], [23, 23, 105, 122], [22, 20, 106, 122],
+    [15, 28, 117, 127], [14, 14, 117, 124], [9, 5, 121, 123],
+    [33, 29, 95, 122], [30, 21, 97, 126], [19, 7, 107, 122],
+    [16, 37, 109, 127], [15, 16, 110, 122], [13, 11, 115, 122],
+  ],
+}).map(([race, rows]) => [race, rows.map(([left, top, right, bottom]) => ({ left, top, right, bottom }))]));
+
+const TOWER_SPRITES = {};
+for (const race of Object.keys(RACES)) {
+  const image = new Image();
+  image.onerror = () => console.error(`Could not load tower sprites for ${race}.`);
+  image.onload = () => {
+    if (image.naturalWidth !== 512 || image.naturalHeight !== 1536) {
+      console.error(`Unexpected tower sprite dimensions for ${race}.`);
+      TOWER_SPRITE_BOUNDS[race] = [];
+    }
+  };
+  image.src = `assets/towers/phases-${race}.png`;
+  TOWER_SPRITES[race] = image;
+}
+
+const PROJECTILE_ART = new Image();
+PROJECTILE_ART.onerror = () => console.error('Could not load projectile sprites.');
+PROJECTILE_ART.src = 'assets/towers/projectiles.png';
+const PROJECTILE_ROWS = {
+  arrow: 0, bolt: 1, cannon: 2, arcane: 3, poison: 4, sun: 5, frost: 6, seed: 7,
+  spear: 8, boulder: 9, fire: 10, shock: 11, dbolt: 12, steam: 13, lightning: 14, lava: 15,
+};
 
 function glow(c, x, y, rad, color, a) {
   c.save();
@@ -488,6 +537,17 @@ const TOPS = {
 /* ---------- Huvudfunktion ---------- */
 function drawTower(c, x, y, size, race, slot, level, ang, tm, fx) {
   fx = fx || { recoil: 0, flash: 0, alt: 0, active: false };
+  const image = TOWER_SPRITES[race];
+  if (image.complete && image.naturalWidth) {
+    const drawSize = size * 1.12;
+    const dx = x - drawSize / 2, dy = y - drawSize / 2;
+    const base = RACES[race].towers[slot].base;
+    const phase = fx.flash > .2 ? 2
+      : base.kind === 'beam' && fx.active ? (fx.beamT < .2 ? 1 : 2)
+      : fx.recoil > 0 ? 3 : fx.charging ? 1 : 0;
+    c.drawImage(image, phase * 128, (slot * 3 + level - 1) * 128, 128, 128, dx, dy, drawSize, drawSize);
+    return;
+  }
   const r = size * 0.45, pal = RACES[race].pal;
   c.save();
   c.translate(x, y);
