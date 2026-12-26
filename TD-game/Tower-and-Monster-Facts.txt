@@ -1,0 +1,213 @@
+TD-GAME - TOWER AND MONSTER FACTS
+================================
+
+These are the game's current settings. Values may change as the game is
+balanced.
+
+HOW TO READ TOWER VALUES
+
+- L1, L2 and L3 mean the tower's first, second and third levels.
+- Damage is base damage per hit, projectile or pulse, before armor.
+  Sun Spire is an exception: its damage is listed per second.
+- Interval is the time between attacks in seconds. Ranges and radii are
+  measured in game pixels. One building cell is 40 x 40 pixels.
+- Attacks with multiple projectiles can target different monsters.
+- Build cost is for level 1. Upgrades cost 90% of the build cost for
+  level 2 and 140% for level 3, rounded to the nearest gold.
+- All towers can hit flying monsters.
+
+EFFECTS
+
+- Armor reduces direct damage. Armor penetration ignores a portion of the
+  target's armor, not a portion of its total health.
+- Poison and burn deal damage per second for the stated duration. A new
+  hit with the same effect replaces the previous effect.
+- Slow shows the percentage of normal speed remaining. For example, 50%
+  speed means the monster moves at half its normal speed.
+- Stun and root stop the monster. Bosses receive 40% of the stated stun
+  duration and cannot be knocked back.
+- Armor shred temporarily removes all armor and increases direct damage
+  against the target by 20%. The hit that first applies the effect is
+  calculated before the effect takes hold.
+- Splash damage hits monsters within the stated radius. Poison, burn and
+  damage from ground zones are deducted directly from health and are not
+  reduced by armor.
+
+HUMANS
+======
+
+Watchtower -> Archer Tower -> Elite Archers
+Build cost: 50 gold.
+Damage L1/L2/L3: 9 / 9 / 13 per arrow.
+Interval: 0.5 / 0.45 / 0.414 sec. Range: 125 / 125 / 137.
+L1: One homing arrow. L2: Two arrows. L3: Three arrows.
+
+Ballista -> Heavy Ballista -> Death Ballista
+Build cost: 95 gold.
+Damage L1/L2/L3: 38 / 56 / 78 per hit.
+Interval: 1.7 / 1.7 / 1.564 sec. Range: 200 / 215 / 227.
+Bolts pierce monsters along their path. L2 knocks non-bosses back by
+16 pixels; L3 knocks them back by 26 pixels.
+
+Cannon -> Heavy Mortar -> King's Mortar
+Build cost: 110 gold.
+Damage L1/L2/L3: 26 / 34 / 48 per hit within the blast.
+Interval: 1.6 / 1.6 / 1.472 sec. Range: 140 / 165 / 177.
+Blast radius: 52 / 60 / 72. L2 releases 4 splinters and L3 releases 6;
+each splinter deals 40% of the tower's base damage, rounded.
+
+Mage Tower -> Arcane Spire -> Arcane Citadel
+Build cost: 100 gold.
+Damage L1/L2/L3: 12 / 12 / 17 per projectile.
+Interval: 0.8 / 0.8 / 0.736 sec. Range: 140 / 140 / 152.
+Homing magic projectiles ignore all armor.
+Projectiles L1/L2/L3: 1 / 3 / 4.
+
+ELVES
+=====
+
+Archer Tower -> Glade Bow -> Forest Ranger
+Build cost: 55 gold.
+Damage L1/L2/L3: 6 / 6 / 8 per arrow.
+Interval: 0.55 / 0.55 / 0.506 sec. Range: 130 / 130 / 142.
+L1: Poison deals 5 damage/sec for 3 sec. L2: Poison deals 8/sec for
+4 sec and slows to 65% speed for 1.2 sec. L3: Two arrows and poison
+dealing 12/sec for 4 sec; the same slow as L2.
+
+Sun Spire -> Sunbeam -> Dawn Spire
+Build cost: 120 gold.
+Base damage L1/L2/L3: 15 / 15 / 21 per second.
+Range: 120 / 120 / 132. Ignores 50% of the target's armor.
+The continuous beam gradually increases to at most three times its base
+damage while focused on the same target. L2 can link to one additional
+monster and L3 to two. Linked targets receive half the beam's current
+damage.
+
+Moonbeam -> Moon Mirror -> Full Moon Mirror
+Build cost: 100 gold.
+Damage L1/L2/L3: 5 / 9 / 13 per pulse.
+Interval: 1.5 / 1.9 / 1.748 sec. Range: 105 / 115 / 127.
+Hits all monsters within range and slows them to 50% speed for 1.8 sec.
+L2 stuns for 0.5 sec; L3 stuns for 0.8 sec.
+
+Nature Totem -> Ancient Treant -> World Tree
+Build cost: 110 gold.
+Damage L1/L2/L3: 18 / 18 / 25 per hit within the blast.
+Interval: 1.3 / 1.3 / 1.196 sec. Range: 140 / 140 / 152.
+Seed pods have a blast radius of 42 / 50 / 62. L2 roots affected
+monsters for 0.8 sec and L3 for 1.2 sec.
+
+ORCS
+====
+
+Spiked Tower -> Spear Thrower -> Blood Spear Thrower
+Build cost: 55 gold.
+Damage L1/L2/L3: 22 / 22 / 31 per spear.
+Interval: 1.1 / 1.1 / 1.012 sec. Range: 130 / 130 / 142.
+L2 burns the target for 6 damage/sec for 3 sec. L3 throws three spears
+and burns for 9 damage/sec for 3 sec.
+
+Catapult -> Fire Catapult -> Hellfire Catapult
+Build cost: 105 gold.
+Damage L1/L2/L3: 32 / 32 / 45 per hit within the blast.
+Interval: 2 / 2 / 1.84 sec. Range: 175 / 175 / 187.
+Boulders have a blast radius of 50. L2 leaves a burning zone with radius
+40, dealing 8 damage/sec for 3 sec. L3: radius 52, 14 damage/sec for
+4 sec.
+
+Fire Totem -> Magma Totem -> Volcano Totem
+Build cost: 100 gold.
+Damage L1/L2/L3: 14 / 16 / 22 per fireball.
+Interval: 0.9 / 0.9 / 0.828 sec. Range: 130 / 130 / 142.
+Burn: L1 deals 4 damage/sec for 2.5 sec; L2 deals 6/sec for 3 sec; L3
+deals 9/sec for 3 sec. L2 shreds armor for 3 sec and L3 for 4 sec.
+
+War Drum -> Skull Post -> Warchief's Post
+Build cost: 120 gold.
+Damage L1/L2/L3: 10 / 18 / 25 per pulse.
+Interval: 1.8 / 1.8 / 1.656 sec. Range: 100 / 112 / 124.
+The shockwave hits all monsters within range. L2 stuns for 0.5 sec;
+L3 stuns for 0.9 sec.
+
+DWARVES
+=======
+
+Rune Tower -> Heavy Crossbow -> Runemaster's Crossbow
+Build cost: 60 gold.
+Damage L1/L2/L3: 12 / 14 / 20 per projectile.
+Interval: 0.7 / 0.7 / 0.644 sec. Range: 135 / 135 / 147.
+Ignores 70% of the target's armor. L2 releases 3 splinters and L3
+releases 5; each deals 40% of the tower's base damage, rounded, and has
+the same armor penetration.
+
+Steam Cannon -> Siege Mortar -> Fortress Mortar
+Build cost: 105 gold.
+Damage L1/L2/L3: 20 / 20 / 28 per hit within the blast.
+Interval: 1.7 / 1.7 / 1.564 sec. Range: 140 / 140 / 152.
+Blast radius: 48. L2 creates a steam zone with radius 42, dealing
+5 damage/sec and slowing to 60% speed for 3 sec. L3: radius 54,
+8 damage/sec and 50% speed for 4 sec.
+
+Tesla Spire -> Lightning Generator -> Storm Generator
+Build cost: 115 gold.
+Damage L1/L2/L3: 16 / 16 / 22 to the first target.
+Interval: 1.2 / 1.2 / 1.104 sec. Range: 135 / 135 / 147.
+Lightning jumps to up to 2 / 4 / 6 additional monsters. Each jump deals
+85% of the preceding hit's damage. L2 has a 25% chance to stun each
+monster hit for 0.7 sec; L3 has a 35% chance for 0.7 sec.
+
+Magma Forge -> Lava Launcher -> Magma Furnace
+Build cost: 120 gold.
+Damage L1/L2/L3: 22 / 22 / 31 per hit within the blast.
+Interval: 1.6 / 1.6 / 1.472 sec. Range: 140 / 140 / 152.
+Blast radius: 45 / 45 / 58. L2 shreds armor for 3 sec and burns for
+5 damage/sec for 3 sec. L3 shreds armor for 4 sec and burns for
+8 damage/sec for 3 sec.
+
+MONSTERS
+========
+
+Each world has the same four monster types with different names and
+appearances. They follow the path toward the base. When a monster reaches
+the base, it disappears and the base loses the number of lives shown below.
+
+Monster health increases by 22% of base health for each wave after
+wave 1. Actual health = rounded base health x (1 + 0.22 x (wave - 1)).
+Speed is measured in pixels per second at normal game speed. Gold is
+awarded when a monster is defeated; a monster that reaches the base
+does not award gold.
+
+Regular monster
+Base health: 32. Speed: 55. Armor: 0%. Reward: 5 gold.
+Base damage: 1 life. Appears from wave 1.
+Rural World: Rat
+Enchanted Forest: Sapling
+Undead Realm: Skeleton
+Angel Realm: Cherub
+
+Flying monster
+Base health: 22. Speed: 100. Armor: 0%. Reward: 6 gold.
+Base damage: 1 life. Appears from wave 3. Follows the same path as
+other monsters and can be hit by all towers.
+Rural World: Raven (Flying)
+Enchanted Forest: Fairy (Flying)
+Undead Realm: Gargoyle (Flying)
+Angel Realm: Griffin (Flying)
+
+Tank
+Base health: 130. Speed: 36. Armor: 40%. Reward: 14 gold.
+Base damage: 2 lives. Appears from wave 5. Withstands a lot of direct
+damage but moves more slowly than regular and flying monsters.
+Rural World: Armored Boar
+Enchanted Forest: Crystal Golem
+Undead Realm: Abomination
+Angel Realm: Golden Guardian
+
+Boss
+Base health: 900. Speed: 30. Armor: 30%. Reward: 120 gold.
+Base damage: 5 lives. One boss spawns last in wave 15. It cannot be
+knocked back, and stuns last only 40% as long as normal.
+Rural World: Ogre Boss
+Enchanted Forest: Forest Guardian Boss
+Undead Realm: Death Knight Boss
+Angel Realm: Archangel Boss

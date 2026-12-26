@@ -62,9 +62,9 @@ function loadWorldImage(src) {
 // The portal and base frames in each supplied sheet are not evenly spaced.
 const WORLDS = [
   { name: 'Rural World', file: 'rural', names: ['Rat', 'Raven (Flying)', 'Armored Boar', 'Ogre Boss'], facesLeft: [], portalFrames: [10, 450, 889, 1330, 1770, 2210], baseFrames: [0, 439, 880, 1321, 1760, 2202] },
-  { name: 'Enchanted Forest', file: 'forest', names: ['Sapling', 'Fairy (Flying)', 'Crystal Golem', 'Forest Guardian Boss'], facesLeft: ['runner', 'tank', 'boss'], portalFrames: [7, 447, 888, 1329, 1771, 2215], baseFrames: [3, 443, 882, 1321, 1760, 2200] },
-  { name: 'Undead Realm', file: 'undead', names: ['Skeleton', 'Gargoyle (Flying)', 'Abomination', 'Death Knight Boss'], facesLeft: ['tank', 'boss'], portalFrames: [8, 448, 888, 1330, 1770, 2211], baseFrames: [0, 429, 869, 1309, 1749, 2190] },
-  { name: 'Angel Realm', file: 'angel', names: ['Cherub', 'Griffin (Flying)', 'Golden Guardian', 'Archangel Boss'], facesLeft: ['grunt', 'boss'], portalFrames: [13, 453, 890, 1330, 1768, 2206], baseFrames: [12, 452, 891, 1331, 1769, 2208] },
+  { name: 'Enchanted Forest', file: 'forest', names: ['Sapling', 'Fairy (Flying)', 'Crystal Golem', 'Forest Guardian Boss'], facesLeft: ['runner', 'tank', 'boss'], monsterFrames: { width: 308, x: [55, 363, 671, 979, 1395, 1703, 2011, 2319], y: [3, 262, 510, 758, 1014, 1261], height: [252, 252, 252, 255, 247, 251], horizontalOpposite: { runner: [3] } }, portalFrames: [7, 447, 888, 1329, 1771, 2215], baseFrames: [3, 443, 882, 1321, 1760, 2200] },
+  { name: 'Undead Realm', file: 'undead', names: ['Skeleton', 'Gargoyle (Flying)', 'Abomination', 'Death Knight Boss'], facesLeft: [], monsterFrames: { width: 287, x: [95, 382, 669, 956, 1443, 1730, 2017, 2304], y: [5, 265, 510, 772, 1024, 1260], height: [252, 252, 252, 255, 235, 252] }, portalFrames: [8, 448, 888, 1330, 1770, 2211], baseFrames: [0, 429, 869, 1309, 1749, 2190] },
+  { name: 'Angel Realm', file: 'angel', names: ['Cherub', 'Griffin (Flying)', 'Golden Guardian', 'Archangel Boss'], facesLeft: ['grunt'], monsterFrames: { width: 336, x: [0, 336, 672, 1008, 1344, 1680, 2016, 2352], y: [0, 260, 512, 758, 1020, 1272], height: [252, 252, 252, 262, 252, 240] }, portalFrames: [13, 453, 890, 1330, 1768, 2206], baseFrames: [12, 452, 891, 1331, 1769, 2208] },
 ].map(world => ({
   ...world,
   background: loadWorldImage(`assets/world/${world.file}.jpg`),
@@ -271,13 +271,21 @@ function drawMonsterSprite(c, enemy, world, kind, x, y, width, angle, animation,
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const horizontal = Math.abs(dx) > Math.abs(dy);
   const row = enemy.spriteRow + (horizontal ? 1 : dy > 0 ? 0 : 2);
-  const col = enemy.spriteCol + Math.floor(animation) % 4;
-  const height = width * 252 / 336;
+  const frame = Math.floor(animation) % 4;
+  const col = enemy.spriteCol + frame;
+  const sourceWidth = world.monsterFrames ? world.monsterFrames.width : 336;
+  const sourceX = world.monsterFrames ? world.monsterFrames.x[col] : col * 336;
+  const sourceY = world.monsterFrames ? world.monsterFrames.y[row] : row * 252;
+  const sourceHeight = world.monsterFrames ? world.monsterFrames.height[row] : 252;
+  const spriteWidth = width * sourceWidth / 336;
+  const height = width * sourceHeight / 336;
   c.save();
   c.translate(x, y);
-  if (horizontal && (dx < 0) !== world.facesLeft.includes(kind)) c.scale(-1, 1);
+  const oppositeFrames = world.monsterFrames && world.monsterFrames.horizontalOpposite;
+  const opposite = oppositeFrames && oppositeFrames[kind] && oppositeFrames[kind].includes(frame);
+  if (horizontal && ((dx < 0) !== world.facesLeft.includes(kind)) !== Boolean(opposite)) c.scale(-1, 1);
   if (flash) c.filter = 'brightness(0) invert(1)';
-  c.drawImage(world.monsters, col * 336, row * 252, 336, 252, -width / 2, -height / 2, width, height);
+  c.drawImage(world.monsters, sourceX, sourceY, sourceWidth, sourceHeight, -spriteWidth / 2, -height / 2, spriteWidth, height);
   c.restore();
   return true;
 }

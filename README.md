@@ -37,5 +37,7 @@ TD-game uses an English interface and four worlds: Rural World, Enchanted Forest
 
 The tower sprite bounds in [sprites.js](TD-game/sprites.js) cover all four animation phases per level and must be updated if the tower atlases change.
 
+The Enchanted Forest, Undead Realm and Angel Realm monster sheets use separately positioned frames; their frame coordinates in [engine.js](TD-game/engine.js) must be updated if those sheets change.
+
 ## License & Usage
 You are welcome to look around, inspect the code, play the prototypes, and get inspired. However, please read the [License](LICENSE.md) before reusing anything. All code and assets are either created by me or used with explicit permission, and you may not copy or reuse the code for your own projects without asking for my approval first.
