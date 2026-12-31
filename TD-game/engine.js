@@ -1,6 +1,6 @@
 'use strict';
 
-const GAME_TITLE = 'TD-game'; // byt namn här senare
+const GAME_TITLE = 'Realm Defense';
 document.title = GAME_TITLE;
 document.getElementById('game-title').textContent = GAME_TITLE;
 

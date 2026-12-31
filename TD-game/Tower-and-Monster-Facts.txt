@@ -1,4 +1,4 @@
-TD-GAME - TOWER AND MONSTER FACTS
+REALM DEFENSE - TOWER AND MONSTER FACTS
 ================================
 
 These are the game's current settings. Values may change as the game is

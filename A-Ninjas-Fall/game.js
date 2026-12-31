@@ -250,8 +250,6 @@ const hazardAnimations = {
   slime: { asset: "slime", frameWidth: 156, frames: 6, speed: 140, x: 53, y: 67, w: 41, h: 21 }
 };
 const hazardHitboxes = {
-  rat3: { x: 2, y: 16, w: 28, h: 16 },
-  larva: { x: 0, y: 9, w: 32, h: 23 },
   bat: { x: -8, y: 0, w: 48, h: 32 },
   ball: { x: -8, y: 1, w: 48, h: 30 },
   slime: { x: -7, y: 1, w: 45, h: 30 },
@@ -266,16 +264,10 @@ const hazardHitboxes = {
   mimicClosed: {
     right: { x: -1, y: 10, w: 38, h: 24 },
     left: { x: -5, y: 10, w: 38, h: 24 }
-  },
-  chimeraWalk: {
-    right: { x: 11, y: 8, w: 37, h: 24 },
-    left: { x: 16, y: 8, w: 37, h: 24 }
-  },
-  chimeraFly: {
-    right: { x: 10, y: 1, w: 38, h: 31 },
-    left: { x: 16, y: 1, w: 38, h: 31 }
   }
 };
+const levelThreeSpriteBounds = new Map();
+let frameTime = 0;
 const MIMIC_TRANSFORM_FRAMES = 7;
 const MIMIC_OPENING_FRAMES = 6;
 const MIMIC_TRANSFORM_FRAME_TICKS = 5;
@@ -373,15 +365,62 @@ function overlaps(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+function levelThreeSprite(hazard) {
+  const sequence = hazard.type === "rat3" ? "ratMove" :
+    hazard.type === "larva" ? (hazard.mode === "rolling" ? "larvaAttack" : "larvaMove") :
+      (hazard.mode === "walking" ? "chimeraMove" : "chimeraFly");
+  const speed = hazard.type === "rat3" ? 85 :
+    hazard.type === "larva" ? (hazard.mode === "rolling" ? 50 : 110) :
+      (hazard.mode === "walking" ? 110 : 75);
+  const frame = Math.floor(frameTime / speed) % levelThreeSpriteSequences[sequence].frames;
+  return assets[`${sequence}${frame + 1}`];
+}
+
+function levelThreeHazardBox(hazard) {
+  const sprite = levelThreeSprite(hazard);
+  if (!levelThreeSpriteBounds.has(sprite)) {
+    const mask = document.createElement("canvas");
+    mask.width = sprite.naturalWidth;
+    mask.height = sprite.naturalHeight;
+    const context = mask.getContext("2d", { willReadFrequently: true });
+    context.drawImage(sprite, 0, 0);
+    const pixels = context.getImageData(0, 0, mask.width, mask.height).data;
+    let left = mask.width;
+    let right = 0;
+    let top = mask.height;
+    let bottom = 0;
+    for (let y = 0; y < mask.height; y++) {
+      for (let x = 0; x < mask.width; x++) {
+        if (pixels[(y * mask.width + x) * 4 + 3] < 60) continue;
+        left = Math.min(left, x);
+        right = Math.max(right, x + 1);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y + 1);
+      }
+    }
+    if (right <= left || bottom <= top) throw new Error("Enemy sprite has no visible pixels.");
+    levelThreeSpriteBounds.set(sprite, { left, right, top, bottom });
+  }
+  const bounds = levelThreeSpriteBounds.get(sprite);
+  const scaleX = hazard.w / sprite.naturalWidth;
+  const scaleY = hazard.h / sprite.naturalHeight;
+  return {
+    x: hazard.x + (hazard.vx < 0 ? sprite.naturalWidth - bounds.right : bounds.left) * scaleX,
+    y: hazard.y + bounds.top * scaleY,
+    w: (bounds.right - bounds.left) * scaleX,
+    h: (bounds.bottom - bounds.top) * scaleY
+  };
+}
+
 function hazardCollisionBox(hazard) {
+  if (hazard.type === "rat3" || hazard.type === "larva" || hazard.type === "chimera") {
+    return levelThreeHazardBox(hazard);
+  }
   let hitbox = hazardHitboxes[hazard.type];
   if (hazard.type === "enemy") {
     const state = hazard.mimicState === "disguised" ? "mimicClosed" :
       hazard.mimicState.startsWith("transform-") ? "mimicTransform" : "mimicWalk";
     hitbox = hazardHitboxes[state][hazard.facing < 0 ? "left" : "right"];
-  } else if (hazard.type === "chimera") {
-    const state = hazard.mode === "walking" ? "chimeraWalk" : "chimeraFly";
-    hitbox = hazardHitboxes[state][hazard.vx < 0 ? "left" : "right"];
   }
   return hitbox ? {
     x: hazard.x + hitbox.x,
@@ -1549,12 +1588,13 @@ function update() {
       updateHud();
     }
   }
+  const playerHitbox = { x: p.x + 4, y: p.y + 2, w: p.w - 8, h: p.h - 4 };
   for (const hazard of game.hazards) {
     if (hazard.type === "enemy") updateMimic(hazard);
     else if (hazard.type === "larva") updateLarva(hazard);
     else if (hazard.type === "chimera") updateChimera(hazard);
     else movePatrollingHazard(hazard);
-    if (overlaps(p, hazardCollisionBox(hazard))) {
+    if (overlaps(playerHitbox, hazardCollisionBox(hazard))) {
       endRun();
       return;
     }
@@ -1869,24 +1909,7 @@ function draw() {
   }
   for (const h of game.hazards) {
     if (h.type === "rat3" || h.type === "larva" || h.type === "chimera") {
-      let sequence;
-      let frameCount;
-      let frameSpeed;
-      if (h.type === "rat3") {
-        sequence = "ratMove";
-        frameCount = levelThreeSpriteSequences.ratMove.frames;
-        frameSpeed = 85;
-      } else if (h.type === "larva") {
-        sequence = h.mode === "rolling" ? "larvaAttack" : "larvaMove";
-        frameCount = levelThreeSpriteSequences[sequence].frames;
-        frameSpeed = h.mode === "rolling" ? 50 : 110;
-      } else {
-        sequence = h.mode === "walking" ? "chimeraMove" : "chimeraFly";
-        frameCount = levelThreeSpriteSequences[sequence].frames;
-        frameSpeed = h.mode === "walking" ? 110 : 75;
-      }
-      const frame = Math.floor(performance.now() / frameSpeed) % frameCount;
-      const sprite = assets[`${sequence}${frame + 1}`];
+      const sprite = levelThreeSprite(h);
       ctx.save();
       ctx.translate(h.x + h.w / 2, h.y + h.h);
       ctx.scale(h.vx < 0 ? -1 : 1, 1);
@@ -2095,6 +2118,7 @@ setMusic("menu");
 let lastTime = 0;
 let accumulator = 0;
 function frame(time) {
+  frameTime = time;
   if (!lastTime) lastTime = time;
   accumulator += Math.min(time - lastTime, 100);
   lastTime = time;
