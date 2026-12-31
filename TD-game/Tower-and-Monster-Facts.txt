@@ -4,6 +4,9 @@ REALM DEFENSE - TOWER AND MONSTER FACTS
 These are the game's current settings. Values may change as the game is
 balanced.
 
+Poisoned enemies have a green tint and rising green gas clouds
+while poison is active.
+
 HOW TO READ TOWER VALUES
 
 - L1, L2 and L3 mean the tower's first, second and third levels.

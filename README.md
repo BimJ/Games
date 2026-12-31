@@ -37,6 +37,8 @@ TD-game uses an English interface and four worlds: Rural World, Enchanted Forest
 
 The tower sprite bounds in [sprites.js](TD-game/sprites.js) cover all four animation phases per level and must be updated if the tower atlases change.
 
+Realm Defense has a Volume slider in the game HUD that adjusts ambience, drums and sound effects together, including sounds already playing. Sound on/off remains a separate mute control; changing the volume does not unmute the game. The volume remains selected across new games and worlds until the page is reloaded.
+
 The Enchanted Forest, Undead Realm and Angel Realm monster sheets use separately positioned frames; their frame coordinates in [engine.js](TD-game/engine.js) must be updated if those sheets change.
 
 ## License & Usage

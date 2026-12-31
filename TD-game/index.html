@@ -52,6 +52,11 @@
       <div class="hud-spacer"></div>
       <button type="button" class="small-btn" data-fullscreen-toggle aria-pressed="false">Fullscreen</button>
       <button id="btn-sound" class="small-btn" type="button" title="Toggle sound" aria-pressed="true">🔊 Sound on</button>
+      <label class="volume-control" for="sound-volume">
+        Volume
+        <input id="sound-volume" type="range" min="0" max="100" step="1" value="100" aria-valuetext="100%">
+        <output id="sound-volume-value" for="sound-volume">100%</output>
+      </label>
       <button id="btn-speed" class="small-btn" title="Game speed">⏩ x1</button>
       <button id="btn-pause" class="small-btn" title="Pause (spacebar)">⏸ Pause</button>
       <button id="btn-menu" class="small-btn" title="Open game menu">☰ Menu</button>

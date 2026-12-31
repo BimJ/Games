@@ -76,6 +76,7 @@ const WORLDS = [
 
 const GAME_AUDIO = (() => {
   let enabled = true;
+  let masterVolume = 1;
   let suspended = true;
   let waveActive = false;
   let pendingWaveHorn = false;
@@ -88,7 +89,7 @@ const GAME_AUDIO = (() => {
     orcs: ['ballista_shot', 'catapult_launch', 'fire_shot', 'countdown_tick'],
     dwarves: ['ballista_shot', 'cannon_shot_level_{level}', 'chain_lightning', 'fire_shot'],
   };
-  const effects = new Set();
+  const effects = new Map();
   const towerEffects = new Map();
   const lastTowerSound = new Map();
   const drums = new Audio('assets/audio/war_drums_loop_01.wav');
@@ -118,7 +119,7 @@ const GAME_AUDIO = (() => {
   }
 
   function stopEffects() {
-    for (const audio of effects) audio.pause();
+    for (const audio of effects.keys()) audio.pause();
     effects.clear();
     towerEffects.clear();
   }
@@ -133,8 +134,8 @@ const GAME_AUDIO = (() => {
     }
     const variant = String(1 + Math.floor(Math.random() * 3)).padStart(2, '0');
     const audio = new Audio(`assets/audio/${name}_${variant}.wav`);
-    audio.volume = volume;
-    effects.add(audio);
+    audio.volume = volume * masterVolume;
+    effects.set(audio, volume);
     if (tower) towerEffects.set(audio, name);
     const remove = () => { effects.delete(audio); towerEffects.delete(audio); };
     audio.addEventListener('ended', remove, { once: true });
@@ -149,7 +150,7 @@ const GAME_AUDIO = (() => {
         worldIndex = nextWorld;
         ambience = new Audio(`assets/audio/${ambienceFiles[worldIndex]}_loop_01.wav`);
         ambience.loop = true;
-        ambience.volume = 0.3;
+        ambience.volume = 0.3 * masterVolume;
       }
       waveActive = activeWave;
       suspended = paused;
@@ -179,6 +180,13 @@ const GAME_AUDIO = (() => {
     sellTower() { effect('sell_tower', 0.35); },
     towerShot(race, slot, level) {
       effect(towerSounds[race][slot].replace('{level}', level), 0.16, true);
+    },
+    setVolume(volume) {
+      if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new RangeError('Volume must be between 0 and 1.');
+      masterVolume = volume;
+      drums.volume = 0.12 * masterVolume;
+      if (ambience) ambience.volume = 0.3 * masterVolume;
+      for (const [audio, baseVolume] of effects) audio.volume = baseVolume * masterVolume;
     },
     toggle() {
       enabled = !enabled;
@@ -266,7 +274,7 @@ function towerCanvas(race, slot, level, px) {
   return cv;
 }
 
-function drawMonsterSprite(c, enemy, world, kind, x, y, width, angle, animation, flash = false) {
+function drawMonsterSprite(c, enemy, world, kind, x, y, width, angle, animation, flash = false, poisoned = false) {
   if (!world.monsters.complete || !world.monsters.naturalWidth) return false;
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const horizontal = Math.abs(dx) > Math.abs(dy);
@@ -285,6 +293,7 @@ function drawMonsterSprite(c, enemy, world, kind, x, y, width, angle, animation,
   const opposite = oppositeFrames && oppositeFrames[kind] && oppositeFrames[kind].includes(frame);
   if (horizontal && ((dx < 0) !== world.facesLeft.includes(kind)) !== Boolean(opposite)) c.scale(-1, 1);
   if (flash) c.filter = 'brightness(0) invert(1)';
+  else if (poisoned) c.filter = 'sepia(1) saturate(3) hue-rotate(65deg) brightness(1.1)';
   c.drawImage(world.monsters, sourceX, sourceY, sourceWidth, sourceHeight, -spriteWidth / 2, -height / 2, spriteWidth, height);
   c.restore();
   return true;
@@ -501,6 +510,15 @@ const towerListEl = document.getElementById('tower-list');
 const infoEl = document.getElementById('info');
 const waveBtn = document.getElementById('btn-wave');
 const soundBtn = document.getElementById('btn-sound');
+const volumeSlider = document.getElementById('sound-volume');
+const volumeValue = document.getElementById('sound-volume-value');
+
+volumeSlider.addEventListener('input', () => {
+  const volume = volumeSlider.valueAsNumber;
+  GAME_AUDIO.setVolume(volume / 100);
+  volumeValue.value = `${volume}%`;
+  volumeSlider.setAttribute('aria-valuetext', `${volume}%`);
+});
 
 soundBtn.addEventListener('click', () => {
   const enabled = GAME_AUDIO.toggle();
@@ -722,6 +740,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape' && e.defaultPrevented) return;
   if (!credits.classList.contains('hidden') || !monsterGuide.classList.contains('hidden') || !guide.classList.contains('hidden') || !gameMenu.classList.contains('hidden')) return;
+  if (e.target === volumeSlider) return;
   if (e.target instanceof Element && e.target.matches('[data-fullscreen-toggle]') && (e.key === ' ' || e.key === 'Enter')) return;
   if (!G || document.getElementById('game-screen').classList.contains('hidden')) return;
   if (e.key >= '1' && e.key <= '4') selectPlacement(+e.key - 1);
@@ -969,7 +988,7 @@ function updateEnemies(dt) {
     e.shredT = Math.max(0, e.shredT - dt);
     e.stunT = Math.max(0, e.stunT - dt);
     if (e.slow && (e.slow.t -= dt) <= 0) e.slow = null;
-    if (e.poison) { e.hp -= e.poison.dps * dt; if ((e.poison.t -= dt) <= 0) e.poison = null; else if (Math.random() < dt * 4) burst(e.x, e.y, 1, { color: '#8cf07a', speed: 15, life: .5, size: 2, rise: -15 }); }
+    if (e.poison) { e.hp -= e.poison.dps * dt; if ((e.poison.t -= dt) <= 0) e.poison = null; }
     if (e.burn) { e.hp -= e.burn.dps * dt; if ((e.burn.t -= dt) <= 0) e.burn = null; else if (Math.random() < dt * 10) burst(e.x, e.y, 1, { color: '#ff9a3c', speed: 20, life: .4, size: 2, add: true, rise: -30 }); }
     for (const z of G.zones) {
       if (Math.hypot(e.x - z.x, e.y - z.y) <= z.r) {
@@ -1225,6 +1244,20 @@ function drawZone(z) {
   ctx.restore();
 }
 
+function drawPoisonEffect(e, d) {
+  const radius = Math.max(d.r * 1.5, d.spriteWidth * .38);
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  for (let i = 0; i < 4; i++) {
+    const phase = (G.time * .7 + i / 4) % 1;
+    const side = i % 2 ? 1 : -1;
+    const x = side * radius * (.7 + .15 * Math.sin(G.time * 3 + i));
+    const y = d.r * .5 - phase * d.spriteWidth * .85;
+    glow(ctx, x, y, radius * (.4 + phase * .3), '#8cf07a', .5 * Math.sin(phase * Math.PI));
+  }
+  ctx.restore();
+}
+
 function drawEnemy(e) {
   const d = ENEMY_TYPES[e.kind];
   if (e.slow) glow(ctx, e.x, e.y, d.r * 1.8, '#6fd8ff', .45);
@@ -1236,13 +1269,14 @@ function drawEnemy(e) {
   ctx.fillStyle = 'rgba(0,0,0,.25)';
   ctx.beginPath(); ctx.ellipse(2, d.r * .7, d.r * 1.1, d.r * .4, 0, 0, TAU); ctx.fill();
   const flightOffset = d.flying ? -3 + Math.sin(e.animTime * Math.PI / 2) * 1.5 : 0;
-  if (!drawMonsterSprite(ctx, d, WORLDS[G.worldIndex], e.kind, 0, flightOffset, d.spriteWidth, e.angle, e.animTime, e.flash > 0)) {
+  if (!drawMonsterSprite(ctx, d, WORLDS[G.worldIndex], e.kind, 0, flightOffset, d.spriteWidth, e.angle, e.animTime, e.flash > 0, Boolean(e.poison))) {
     ctx.rotate(e.angle);
-    ctx.fillStyle = e.flash > 0 ? '#fff' : d.color;
+    ctx.fillStyle = e.flash > 0 ? '#fff' : e.poison ? '#8cf07a' : d.color;
     ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(0, 0, d.r, 0, TAU); ctx.fill(); ctx.stroke();
   }
   ctx.restore();
+  if (e.poison) drawPoisonEffect(e, d);
   const w = d.r * 2;
   const barY = e.y - d.spriteWidth * 252 / 336 / 2 - (d.flying ? 5 : 0) - 7;
   if (e.stunT > 0) {
