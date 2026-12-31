@@ -364,6 +364,11 @@ function shuffle(items) {
   return items;
 }
 
+function worldThreeHazards() {
+  const types = shuffle([...WORLD_THREE_HAZARDS.values()]);
+  return new Map([...WORLD_THREE_HAZARDS.keys()].map((index, i) => [index, types[i]]));
+}
+
 function overlaps(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
@@ -728,7 +733,8 @@ function generateWorldThreeLevel() {
     generateWorldThreeTwoLevel();
     return;
   }
-  const ratPlatforms = new Set([...WORLD_THREE_HAZARDS]
+  const hazards = worldThreeHazards();
+  const ratPlatforms = new Set([...hazards]
     .filter(([, type]) => type === "rat3")
     .map(([index]) => index));
   const platforms = [];
@@ -755,7 +761,7 @@ function generateWorldThreeLevel() {
     const platform = platforms[index];
     return { x: platform.x + platform.w / 2 - 10, y: platform.y - 48, w: 20, h: 20, collected: false };
   });
-  game.hazards = [...WORLD_THREE_HAZARDS].map(([index, type]) => makeHazard(platforms[index], type));
+  game.hazards = [...hazards].map(([index, type]) => makeHazard(platforms[index], type));
   game.boss = null;
   game.chest = null;
   game.rift = null;
@@ -791,7 +797,8 @@ function generateWorldThreeTwoLevel() {
   ]);
   elevationSteps.unshift(...Array(profile.initialUps || 2).fill(-1));
   const platforms = [];
-  const ratPlatforms = new Set([...WORLD_THREE_HAZARDS]
+  const hazards = worldThreeHazards();
+  const ratPlatforms = new Set([...hazards]
     .filter(([, type]) => type === "rat3")
     .map(([index]) => index));
   for (let index = 0; index < 12; index++) {
@@ -838,7 +845,7 @@ function generateWorldThreeTwoLevel() {
     const platform = platforms[index];
     return { x: platform.x + platform.w / 2 - 10, y: platform.y - 48, w: 20, h: 20, collected: false };
   });
-  game.hazards = [...WORLD_THREE_HAZARDS].map(([index, type]) => makeHazard(platforms[index], type));
+  game.hazards = [...hazards].map(([index, type]) => makeHazard(platforms[index], type));
   game.boss = null;
   game.chest = null;
   game.rift = null;
