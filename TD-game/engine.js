@@ -2,7 +2,7 @@
 
 const GAME_TITLE = 'Realm Defense';
 document.title = GAME_TITLE;
-document.getElementById('game-title').textContent = GAME_TITLE;
+document.querySelector('#game-title img').alt = GAME_TITLE;
 
 /* ======================= Konfiguration ======================= */
 const CELL = 40;
@@ -34,6 +34,19 @@ const PORTAL_OPEN_TIME = 0.35;
 const PORTAL_CLOSE_TIME = 0.8;
 const BASE_FRAME_WIDTH = 440;
 const BASE_HIT_FRAME_TIME = 0.14;
+const GAME_FRAME_WIDTH = 1000;
+const GAME_FRAME_HEIGHT = 860;
+
+function fitDesktopLayout() {
+  const root = document.documentElement;
+  root.style.setProperty('--game-width', `${GAME_FRAME_WIDTH}px`);
+  root.style.setProperty('--game-height', `${GAME_FRAME_HEIGHT}px`);
+  root.style.setProperty('--game-scale', Math.min(innerWidth / GAME_FRAME_WIDTH, innerHeight / GAME_FRAME_HEIGHT));
+}
+
+window.addEventListener('resize', fitDesktopLayout);
+document.addEventListener('fullscreenchange', fitDesktopLayout);
+fitDesktopLayout();
 
 function createRoute(previousRoute) {
   const pick = values => values[Math.floor(Math.random() * values.length)];
@@ -106,9 +119,6 @@ const GAME_AUDIO = (() => {
   let suspended = true;
   let waveActive = false;
   let pendingWaveHorn = false;
-  let worldIndex = -1;
-  let ambience = null;
-  const ambienceFiles = ['green_valley', 'deep_forest', 'cursed_graveyard', 'frozen_pass'];
   const towerSounds = {
     humans: ['arrow_shot_level_{level}', 'ballista_shot', 'cannon_shot_level_{level}', 'magic_shot_level_{level}'],
     elves: ['poison_shot', 'magic_shot_level_{level}', 'frost_shot', 'catapult_launch'],
@@ -134,11 +144,9 @@ const GAME_AUDIO = (() => {
 
   function syncLoops() {
     if (!enabled || suspended) {
-      if (ambience) ambience.pause();
       drums.pause();
       return;
     }
-    if (ambience && ambience.paused) play(ambience);
     if (waveActive) {
       if (drums.paused) play(drums);
     } else drums.pause();
@@ -170,14 +178,7 @@ const GAME_AUDIO = (() => {
   }
 
   return {
-    start(nextWorld, activeWave, paused) {
-      if (worldIndex !== nextWorld) {
-        if (ambience) ambience.pause();
-        worldIndex = nextWorld;
-        ambience = new Audio(`assets/audio/${ambienceFiles[worldIndex]}_loop_01.wav`);
-        ambience.loop = true;
-        ambience.volume = 0.3 * masterVolume;
-      }
+    start(activeWave, paused) {
       waveActive = activeWave;
       suspended = paused;
       syncLoops();
@@ -211,7 +212,6 @@ const GAME_AUDIO = (() => {
       if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new RangeError('Volume must be between 0 and 1.');
       masterVolume = volume;
       drums.volume = 0.12 * masterVolume;
-      if (ambience) ambience.volume = 0.3 * masterVolume;
       for (const [audio, baseVolume] of effects) audio.volume = baseVolume * masterVolume;
     },
     toggle() {
@@ -342,7 +342,6 @@ function newGame(raceKey, worldIndex, difficultyKey = selectedDifficulty) {
   selectedDifficulty = difficultyKey;
   document.getElementById('difficulty-select').value = difficultyKey;
   document.getElementById('world-select').value = String(worldIndex);
-  document.querySelector('.start-scene').src = WORLDS[worldIndex].background.src;
   G = {
     race: raceKey, worldIndex, difficulty: difficultyKey, route,
     lives: difficulty.startLives, gold: Math.round(START_GOLD * difficulty.startGoldMultiplier), wave: 0, waveActive: false,
@@ -353,10 +352,12 @@ function newGame(raceKey, worldIndex, difficultyKey = selectedDifficulty) {
     speed: 1, paused: false, over: false, time: 0,
     placing: null, selected: null, mouse: { x: -1, y: -1, inside: false },
   };
-  document.getElementById('btn-pause').textContent = '⏸ Pause';
-  document.getElementById('btn-speed').textContent = '⏩ x1';
+  document.getElementById('btn-pause').textContent = 'Pause';
+  document.getElementById('btn-pause').setAttribute('aria-pressed', 'false');
+  document.getElementById('btn-speed').textContent = 'x1';
+  document.getElementById('race-name').dataset.race = raceKey;
   GAME_AUDIO.pause();
-  GAME_AUDIO.start(worldIndex, false, false);
+  GAME_AUDIO.start(false, false);
   GAME_AUDIO.portalOpening();
   closeOverlay();
   buildTowerButtons();
@@ -371,6 +372,11 @@ function buildRaceCards() {
   Object.entries(RACES).forEach(([key, race]) => {
     const card = document.createElement('div');
     card.className = 'race-card' + (key === selectedRace ? ' selected' : '');
+    const emblem = document.createElement('img');
+    emblem.className = 'faction-emblem';
+    emblem.src = `assets/ui/${key}.png`;
+    emblem.alt = '';
+    card.appendChild(emblem);
     const cv = document.createElement('canvas');
     cv.width = 480; cv.height = 120;
     addLive(cv, (c, tm) => {
@@ -468,7 +474,7 @@ function showGame() {
 function resumeGame() {
   gameMenu.classList.add('hidden');
   showGame();
-  GAME_AUDIO.start(G.worldIndex, G.waveActive && !G.over, G.paused);
+  GAME_AUDIO.start(G.waveActive && !G.over, G.paused);
   menuBtn.focus();
 }
 
@@ -479,7 +485,6 @@ document.getElementById('start-btn').addEventListener('click', () => {
 });
 document.getElementById('world-select').addEventListener('change', event => {
   selectedWorld = Number(event.target.value);
-  document.querySelector('.start-scene').src = WORLDS[selectedWorld].background.src;
 });
 document.getElementById('difficulty-select').addEventListener('change', event => {
   selectedDifficulty = event.target.value;
@@ -560,7 +565,7 @@ volumeSlider.addEventListener('input', () => {
 
 soundBtn.addEventListener('click', () => {
   const enabled = GAME_AUDIO.toggle();
-  soundBtn.textContent = enabled ? '🔊 Sound on' : '🔇 Sound off';
+  soundBtn.textContent = enabled ? 'Sound on' : 'Sound off';
   soundBtn.setAttribute('aria-pressed', String(enabled));
 });
 
@@ -575,7 +580,7 @@ function buildTowerButtons() {
     b.title = d.atk;
     b.innerHTML = `<span class="key">${i + 1}</span>`;
     b.appendChild(towerCanvas(G.race, i, 1, 56));
-    b.insertAdjacentHTML('beforeend', `<div class="tname">${d.names[0]}</div><div class="tcost">🪙 ${d.cost}</div>`);
+    b.insertAdjacentHTML('beforeend', `<div class="tname">${d.names[0]}</div><div class="tcost">Gold ${d.cost}</div>`);
     b.addEventListener('click', () => selectPlacement(i));
     towerListEl.appendChild(b);
   });
@@ -650,8 +655,8 @@ function updateInfo() {
       ${maxed ? '' : `<div class="evo"><span id="pv-cur"></span><span class="arrow">→</span><span id="pv-next"></span></div>
         <p class="muted atk"><b>${d.names[t.level]}:</b> ${d.up[t.level - 1]}</p>`}
       <div class="btns">
-        <button class="up" id="btn-up">${maxed ? 'Max level' : `Upgrade 🪙${upgradeCost(t)}`}</button>
-        <button class="sell" id="btn-sell">Sell 🪙${sellValue(t)}</button>
+        <button class="up" id="btn-up">${maxed ? 'Max level' : `Upgrade ${upgradeCost(t)} gold`}</button>
+        <button class="sell" id="btn-sell">Sell ${sellValue(t)} gold</button>
       </div>`;
     if (!maxed) {
       document.getElementById('pv-cur').appendChild(towerCanvas(G.race, t.slot, t.level, 48));
@@ -668,7 +673,7 @@ function updateInfo() {
       <div class="stats">${statRows(s)}</div>
       <p class="muted" style="margin-top:8px">Place the tower where its preview shows an available spot. Right-click or press Esc to cancel.</p>`;
   } else {
-    infoEl.innerHTML = '<p class="muted">Choose a tower above (or press 1–4), then click the map to place it. Click a placed tower to upgrade it.</p>';
+    infoEl.innerHTML = '<p class="muted">Choose a tower on the left (or press 1–4), then click the map to place it. Click a placed tower to upgrade it.</p>';
   }
 }
 
@@ -795,14 +800,15 @@ function togglePause() {
   if (!G || G.over) return;
   G.paused = !G.paused;
   if (G.paused) GAME_AUDIO.pause();
-  else GAME_AUDIO.start(G.worldIndex, G.waveActive, false);
-  document.getElementById('btn-pause').textContent = G.paused ? '▶ Resume' : '⏸ Pause';
+  else GAME_AUDIO.start(G.waveActive, false);
+  document.getElementById('btn-pause').textContent = G.paused ? 'Resume' : 'Pause';
+  document.getElementById('btn-pause').setAttribute('aria-pressed', String(G.paused));
 }
 document.getElementById('btn-pause').addEventListener('click', togglePause);
 document.getElementById('btn-speed').addEventListener('click', () => {
   if (!G) return;
   G.speed = G.speed === 1 ? 2 : G.speed === 2 ? 3 : 1;
-  document.getElementById('btn-speed').textContent = `⏩ x${G.speed}`;
+  document.getElementById('btn-speed').textContent = `x${G.speed}`;
 });
 
 function startWave() {
