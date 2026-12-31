@@ -10,8 +10,24 @@ const WORLD_TILE_SIZE = 84;
 const COLS = 24;
 const ROWS = 15;
 const MAX_WAVE = 15;
-const START_LIVES = 20;
 const START_GOLD = 160;
+const DIFFICULTY_CONFIG = {
+  easy: {
+    name: 'Lätt', hpGrowth: 1.12, speedMultiplier: 0.95, armorBonus: 0,
+    startLives: 25, startGoldMultiplier: 1.25,
+    goldRewards: { regular: 5, flying: 6, tank: 14, boss: 120 },
+  },
+  normal: {
+    name: 'Normal', hpGrowth: 1.17, speedMultiplier: 1.0, armorBonus: 0,
+    startLives: 20, startGoldMultiplier: 1.0,
+    goldRewards: { regular: 4, flying: 5, tank: 11, boss: 120 },
+  },
+  hard: {
+    name: 'Svår', hpGrowth: 1.20, speedMultiplier: 1.08, armorBonus: 0.05,
+    startLives: 12, startGoldMultiplier: 0.85,
+    goldRewards: { regular: 3, flying: 4, tank: 10, boss: 120 },
+  },
+};
 const PORTAL_FRAME_WIDTH = 440;
 const PORTAL_FRAME_HEIGHT = 620;
 const PORTAL_OPEN_TIME = 0.35;
@@ -46,11 +62,21 @@ function createRoute(previousRoute) {
 }
 
 const ENEMY_TYPES = {
-  grunt:  { name: 'Rat', hp: 32, speed: 55, gold: 5, color: '#8f7463', r: 11, leak: 1, armor: 0, spriteCol: 0, spriteRow: 0, spriteWidth: 52 },
-  runner: { name: 'Raven (Flying)', hp: 22, speed: 100, gold: 6, color: '#34485e', r: 9, leak: 1, armor: 0, spriteCol: 0, spriteRow: 3, spriteWidth: 54, flying: true },
-  tank:   { name: 'Armored Boar', hp: 130, speed: 36, gold: 14, color: '#8d6e63', r: 14, leak: 2, armor: 0.4, spriteCol: 4, spriteRow: 0, spriteWidth: 58 },
-  boss:   { name: 'Boss', hp: 900, speed: 30, gold: 120, color: '#6b9b48', r: 20, leak: 5, armor: 0.3, spriteCol: 4, spriteRow: 3, spriteWidth: 68, boss: true },
+  grunt:  { name: 'Rat', hp: 32, speed: 55, rewardType: 'regular', color: '#8f7463', r: 11, leak: 1, armor: 0, spriteCol: 0, spriteRow: 0, spriteWidth: 52 },
+  runner: { name: 'Raven (Flying)', hp: 28, speed: 100, rewardType: 'flying', color: '#34485e', r: 9, leak: 1, armor: 0, spriteCol: 0, spriteRow: 3, spriteWidth: 54, flying: true },
+  tank:   { name: 'Armored Boar', hp: 130, speed: 36, rewardType: 'tank', color: '#8d6e63', r: 14, leak: 2, armor: 0.4, spriteCol: 4, spriteRow: 0, spriteWidth: 58 },
+  boss:   { name: 'Boss', hp: 900, speed: 30, rewardType: 'boss', color: '#6b9b48', r: 20, leak: 5, armor: 0.3, spriteCol: 4, spriteRow: 3, spriteWidth: 68, boss: true },
 };
+
+function enemyStats(kind, difficultyKey, wave = 1) {
+  const base = ENEMY_TYPES[kind], difficulty = DIFFICULTY_CONFIG[difficultyKey];
+  return {
+    hp: Math.round(base.hp * Math.pow(difficulty.hpGrowth, wave - 1)),
+    speed: base.speed * difficulty.speedMultiplier,
+    armor: base.armor + (base.armor > 0 ? difficulty.armorBonus : 0),
+    gold: difficulty.goldRewards[base.rewardType],
+  };
+}
 
 function loadWorldImage(src) {
   const image = new Image();
@@ -231,7 +257,7 @@ function buildWave(n) {
   entries.sort((a, b) => a.position - b.position);
   const list = entries.map(entry => entry.kind);
   for (let i = 0; i < (composition.boss || 0); i++) list.push('boss');
-  return { list, hpScale: 1 + (n - 1) * 0.22 };
+  return { list };
 }
 
 /* ======================= Hjälpfunktioner ======================= */
@@ -305,16 +331,22 @@ const ctx = canvas.getContext('2d');
 
 let selectedRace = 'humans';
 let selectedWorld = 0;
+let selectedDifficulty = 'normal';
 let G = null;
 
-function newGame(raceKey, worldIndex) {
+function newGame(raceKey, worldIndex, difficultyKey = selectedDifficulty) {
+  const difficulty = DIFFICULTY_CONFIG[difficultyKey];
+  if (!difficulty) throw new RangeError(`Unknown difficulty: ${difficultyKey}`);
   const route = createRoute(G && G.route);
   selectedWorld = worldIndex;
+  selectedDifficulty = difficultyKey;
+  document.getElementById('difficulty-select').value = difficultyKey;
   document.getElementById('world-select').value = String(worldIndex);
   document.querySelector('.start-scene').src = WORLDS[worldIndex].background.src;
   G = {
-    race: raceKey, worldIndex, route, lives: START_LIVES, gold: START_GOLD, wave: 0, waveActive: false,
-    queue: [], spawnTimer: 0, hpScale: 1,
+    race: raceKey, worldIndex, difficulty: difficultyKey, route,
+    lives: difficulty.startLives, gold: Math.round(START_GOLD * difficulty.startGoldMultiplier), wave: 0, waveActive: false,
+    queue: [], spawnTimer: 0,
     portal: { state: 'open', elapsed: 0 },
     base: { hitElapsed: null },
     enemies: [], towers: [], projectiles: [], effects: [], parts: [], zones: [],
@@ -391,10 +423,13 @@ function buildGuide() {
 
 function buildMonsterGuide() {
   const el = document.getElementById('monster-guide-body');
-  const world = WORLDS[gameScreen.classList.contains('hidden') ? selectedWorld : G.worldIndex];
-  document.getElementById('monster-guide-title').textContent = `Monster Facts – ${world.name}`;
+  const onTitle = gameScreen.classList.contains('hidden');
+  const world = WORLDS[onTitle ? selectedWorld : G.worldIndex];
+  const difficulty = onTitle ? selectedDifficulty : G.difficulty;
+  document.getElementById('monster-guide-title').textContent = `Monster Facts – ${world.name} – ${DIFFICULTY_CONFIG[difficulty].name}`;
   el.innerHTML = '';
   Object.entries(ENEMY_TYPES).forEach(([kind, enemy], index) => {
+    const stats = enemyStats(kind, difficulty);
     const cell = document.createElement('div');
     cell.className = 'guide-cell monster-card';
     const cv = document.createElement('canvas');
@@ -403,9 +438,9 @@ function buildMonsterGuide() {
     cell.appendChild(cv);
     cell.insertAdjacentHTML('beforeend', `<h3>${world.names[index]}</h3>
       <div class="gtxt"><b>Base health:</b> ${enemy.hp}</div>
-      <div class="gtxt"><b>Speed:</b> ${enemy.speed}</div>
-      <div class="gtxt"><b>Armor:</b> ${enemy.armor * 100}%</div>
-      <div class="gtxt"><b>Gold:</b> ${enemy.gold}</div>
+      <div class="gtxt"><b>Speed:</b> ${Number(stats.speed.toFixed(2))}</div>
+      <div class="gtxt"><b>Armor:</b> ${Math.round(stats.armor * 100)}%</div>
+      <div class="gtxt"><b>Gold:</b> ${stats.gold}</div>
       <div class="gtxt"><b>Lives lost if it escapes:</b> ${enemy.leak}</div>`);
     el.appendChild(cell);
   });
@@ -446,6 +481,9 @@ document.getElementById('world-select').addEventListener('change', event => {
   selectedWorld = Number(event.target.value);
   document.querySelector('.start-scene').src = WORLDS[selectedWorld].background.src;
 });
+document.getElementById('difficulty-select').addEventListener('change', event => {
+  selectedDifficulty = event.target.value;
+});
 continueBtn.addEventListener('click', resumeGame);
 menuBtn.addEventListener('click', () => {
   GAME_AUDIO.pause();
@@ -455,7 +493,7 @@ menuBtn.addEventListener('click', () => {
 document.getElementById('menu-resume').addEventListener('click', resumeGame);
 document.getElementById('menu-new').addEventListener('click', () => {
   gameMenu.classList.add('hidden');
-  newGame(G.race, G.worldIndex);
+  newGame(G.race, G.worldIndex, G.difficulty);
   lastTs = performance.now();
   menuBtn.focus();
 });
@@ -560,6 +598,7 @@ function refreshTowerButtons() {
 
 function updateHud() {
   document.getElementById('hud-world').textContent = `${G.worldIndex + 1}. ${WORLDS[G.worldIndex].name}`;
+  document.getElementById('hud-difficulty').textContent = DIFFICULTY_CONFIG[G.difficulty].name;
   document.getElementById('hud-lives').textContent = G.lives;
   document.getElementById('hud-gold').textContent = Math.floor(G.gold);
   document.getElementById('hud-wave').textContent = G.wave;
@@ -581,6 +620,7 @@ function statRows(s) {
   if (s.kind === 'beam') rows.push(['Damage/sec', `${s.dmg} (increases)`]);
   else rows.push(['Damage', (s.shots > 1 ? `${s.dmg} ×${s.shots}` : s.dmg)]);
   rows.push(['Range', s.range]);
+  rows.push(['Targets', s.groundOnly ? 'Ground only' : 'Ground and flying']);
   if (s.kind !== 'beam') rows.push(['Shots/sec', (1 / s.rate).toFixed(1)]);
   if (s.splash) rows.push(['Blast radius', s.splash]);
   if (s.pierce) rows.push(['Pierces', 'all enemies in line']);
@@ -769,7 +809,7 @@ function startWave() {
   if (!G || G.waveActive || G.over || G.wave >= MAX_WAVE) return;
   G.wave++;
   const w = buildWave(G.wave);
-  G.queue = w.list; G.hpScale = w.hpScale; G.spawnTimer = 0; G.waveActive = true;
+  G.queue = w.list; G.spawnTimer = 0; G.waveActive = true;
   if (G.portal.state !== 'open') {
     G.portal.state = 'open';
     G.portal.elapsed = 0;
@@ -789,9 +829,9 @@ function showOverlay(title, text, canAdvance = false) {
   overlay.classList.remove('hidden');
 }
 function closeOverlay() { overlay.classList.add('hidden'); }
-document.getElementById('overlay-btn').addEventListener('click', () => newGame(G.race, G.worldIndex));
+document.getElementById('overlay-btn').addEventListener('click', () => newGame(G.race, G.worldIndex, G.difficulty));
 document.getElementById('overlay-next').addEventListener('click', () => {
-  if (G.over && G.wave >= MAX_WAVE && G.lives > 0 && G.worldIndex < WORLDS.length - 1) newGame(G.race, G.worldIndex + 1);
+  if (G.over && G.wave >= MAX_WAVE && G.lives > 0 && G.worldIndex < WORLDS.length - 1) newGame(G.race, G.worldIndex + 1, G.difficulty);
 });
 
 /* ======================= Effekter & partiklar ======================= */
@@ -837,16 +877,20 @@ function pushBack(e, px) {
 
 function damage(e, amt, ap) {
   if (e.dead) return;
-  let armor = e.shredT > 0 ? 0 : ENEMY_TYPES[e.kind].armor;
+  let armor = e.armor * (e.shredT > 0 ? 0.5 : 1);
   armor *= 1 - (ap || 0);
   let a = amt * (1 - armor);
-  if (e.shredT > 0) a *= 1.2;
+  if (e.shredT > 0) a *= 1.1;
   e.hp -= a;
   e.flash = 0.1;
 }
 
+function canHitEnemy(s, e) {
+  return !s.groundOnly || !ENEMY_TYPES[e.kind].flying;
+}
+
 function applyHit(e, s, mul) {
-  if (e.dead) return;
+  if (e.dead || !canHitEnemy(s, e)) return;
   const boss = ENEMY_TYPES[e.kind].boss;
   damage(e, s.dmg * mul, s.ap);
   if (s.poison) e.poison = { dps: s.poison[0], t: s.poison[1] };
@@ -905,7 +949,7 @@ function fireChain(t, s, first) {
     }
     if (!best) break;
     hit.add(best); pts.push({ x: best.x, y: best.y });
-    applyHit(best, s, Math.pow(0.85, i + 1));
+    applyHit(best, s, Math.pow(0.9, i + 1));
     cur = best;
   }
   addEffect(t.x, t.y, 'bolt', '#9fe8ff', 0, null, { pts });
@@ -916,9 +960,9 @@ function updateBeam(t, s, first, dt) {
   if (t.target !== first) { t.target = first; t.beamT = 0; }
   t.beamT += dt;
   t.active = true;
-  const mult = 1 + Math.min(2, t.beamT * 0.7);
+  const mult = 1 + Math.min(1.5, t.beamT * 0.7);
   damage(first, s.dmg * mult * dt, s.ap);
-  t.beams.push({ x1: t.x, y1: t.y, x2: first.x, y2: first.y, w: 0.7 + mult * 0.3 });
+  t.beams.push({ x1: t.x, y1: t.y - CELL * .25, x2: first.x, y2: first.y, w: 0.7 + mult * 0.3 });
   let prev = first;
   const used = new Set([first]);
   for (let j = 0; j < (s.jumps || 0); j++) {
@@ -950,12 +994,12 @@ function impact(p, x, y, primary) {
     addEffect(x, y, 'hit', col, 14, null, { style: p.style });
     burst(x, y, 5, { color: col, speed: 70, life: .3, size: 1.8, add: true });
   }
-  if (s.zone) G.zones.push(Object.assign({ x, y, age: 0, life: s.zone.t }, s.zone));
+  if (s.zone) G.zones.push(Object.assign({ x, y, age: 0, life: s.zone.t, groundOnly: s.groundOnly }, s.zone));
   if (s.splinters) {
     for (let i = 0; i < s.splinters; i++) {
       const a = Math.random() * TAU;
       G.projectiles.push({
-        s: { dmg: Math.max(2, Math.round(s.dmg * 0.4)), ap: s.ap || 0, speed: 320 }, style: 'shard', mode: 'free',
+        s: { dmg: Math.max(2, Math.round(s.dmg * (s.splinterMultiplier || 0.4))), ap: s.ap || 0, speed: 320, groundOnly: s.groundOnly }, style: 'shard', mode: 'free',
         x, y, ang: a, dist: 0, max: 75, age: 0, trail: [], hit: new Set(primary ? [primary] : []), dead: false,
       });
     }
@@ -964,10 +1008,10 @@ function impact(p, x, y, primary) {
 
 /* ======================= Uppdatering ======================= */
 function spawnEnemy(kind) {
-  const d = ENEMY_TYPES[kind], hp = Math.round(d.hp * G.hpScale);
+  const stats = enemyStats(kind, G.difficulty, Math.max(1, G.wave));
   const WAYPOINTS = G.route.waypoints;
   G.enemies.push({
-    kind, hp, maxHp: hp, speed: d.speed, x: WAYPOINTS[0].x, y: WAYPOINTS[0].y, seg: 0,
+    kind, ...stats, maxHp: stats.hp, x: WAYPOINTS[0].x, y: WAYPOINTS[0].y, seg: 0,
     dead: false, progress: 0, angle: 0, animTime: Math.random() * 4,
     stunT: 0, shredT: 0, slow: null, poison: null, burn: null, flash: 0, zoneSlow: 1,
   });
@@ -991,7 +1035,7 @@ function updateEnemies(dt) {
     if (e.poison) { e.hp -= e.poison.dps * dt; if ((e.poison.t -= dt) <= 0) e.poison = null; }
     if (e.burn) { e.hp -= e.burn.dps * dt; if ((e.burn.t -= dt) <= 0) e.burn = null; else if (Math.random() < dt * 10) burst(e.x, e.y, 1, { color: '#ff9a3c', speed: 20, life: .4, size: 2, add: true, rise: -30 }); }
     for (const z of G.zones) {
-      if (Math.hypot(e.x - z.x, e.y - z.y) <= z.r) {
+      if (canHitEnemy(z, e) && Math.hypot(e.x - z.x, e.y - z.y) <= z.r) {
         if (z.dps) e.hp -= z.dps * dt;
         if (z.slow) e.slow = { f: z.slow, t: 0.3 };
       }
@@ -1038,7 +1082,7 @@ function updateTowers(dt) {
     if ((G.race === 'orcs' && t.slot === 2) || (G.race === 'dwarves' && t.slot === 3 && t.level >= 2)) {
       if (Math.random() < dt * (2 + t.level * 2)) burst(t.x + (Math.random() - .5) * 14, t.y + (Math.random() - .5) * 14, 1, { color: '#ff9a3c', speed: 12, life: 1, size: 1.8, add: true, rise: -35 });
     }
-    const cands = G.enemies.filter(e => !e.dead && Math.hypot(e.x - t.x, e.y - t.y) <= s.range).sort((a, b) => b.progress - a.progress);
+    const cands = G.enemies.filter(e => !e.dead && canHitEnemy(s, e) && Math.hypot(e.x - t.x, e.y - t.y) <= s.range).sort((a, b) => b.progress - a.progress);
     if (!cands.length) {
       if (s.kind === 'beam' && wasActive) t.recoil = 1;
       t.target = null; t.beamT = 0; continue;
@@ -1077,7 +1121,7 @@ function updateProjectiles(dt) {
       const step = s.speed * dt;
       p.x += Math.cos(p.ang) * step; p.y += Math.sin(p.ang) * step; p.dist += step;
       for (const e of G.enemies) {
-        if (e.dead || p.hit.has(e)) continue;
+        if (e.dead || p.hit.has(e) || !canHitEnemy(s, e)) continue;
         if (Math.hypot(e.x - p.x, e.y - p.y) <= ENEMY_TYPES[e.kind].r + 4) {
           p.hit.add(e);
           if (s.pierce) { applyHit(e, s, 1); addEffect(e.x, e.y, 'hit', '#fff2b0', 12, null, { style: p.style }); burst(e.x, e.y, 4, { color: '#fff2b0', speed: 70, life: .25, size: 1.8, add: true }); }
@@ -1142,7 +1186,7 @@ function update(dt) {
   for (const e of G.enemies) {
     if (e.hp <= 0 && !e.dead) {
       e.dead = true;
-      const gold = ENEMY_TYPES[e.kind].gold;
+      const gold = e.gold;
       G.gold += gold;
       addEffect(e.x, e.y, 'text', '#ffd54a', 0, '+' + gold);
       burst(e.x, e.y, 10, { color: ENEMY_TYPES[e.kind].color, speed: 80, life: .5, size: 2.6 });
